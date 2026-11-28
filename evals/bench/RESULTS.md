@@ -113,6 +113,64 @@ The only change kept is plumbing, so the sweep can vary the sizes:
 At the defaults the prompt is unchanged. `evals/loop/run.py` gave 27/36 right on the changed loop and 25/36 on the
 unchanged one (baseline 29/36), which is within noise on the same questions.
 
+## Detail on a sliding scale, texts and answer time
+
+![Right against texts, answer time and bytes](tradeoff.png)
+
+A box wider or taller than a quarter of the photo (`closer.WIDE`) is a search. `closer.WIDE_AS` says what it comes back
+as. Each was run on the same 40 dev questions (20 of each kind):
+
+```bash
+.venv/bin/python evals/bench/run.py --set vstar --limit 40 --workers 8 --wide off      # also high, search
+.venv/bin/python evals/bench/plot.py                                                   # these charts, no model calls
+```
+
+| Wide boxes come back | right | median texts | median bytes | rounds | answer time over SMS (est.) |
+| --- | --- | --- | --- | --- | --- |
+| **as asked, 128 px (the default)** | 55% | 90 | 8.9 KB | 5 | ~137 s |
+| at high detail (`H`, colour if asked) | 68% | 159 | 15.8 KB | 4 | ~169 s |
+| as grey search views (`S`: 256 px, quality 5) | 45% | 147 | 14.5 KB | 5 | ~174 s |
+| *(earlier sweep)* always 256 px | 70% | 166 | 16.5 KB | | |
+| *(earlier sweep)* 128 px, 16 looks | 62% | 102 | 10.1 KB | | |
+| photo sent whole | 98% | | 842 KB | 1 | |
+
+- **High detail on wide boxes is the accuracy setting:** +13 points (55% → 68%; 52% → 72% in an earlier run of it),
+  for about 75% more texts and about 30 s more per question. It is an option, not the default, since texts and time
+  count.
+- **Grey search views didn't work:** 45%. They saved few texts (147 against 159): V* questions mostly ask for a
+  colour, so a target found in grey had to be looked at again in colour. The idea (find in grey, then read in colour)
+  costs a round, and a round costs more time than the texts it saves.
+- **Time is mostly texts:** at ~2.1 s a text (sending, plus the chance of a loss) the texts are about half of the
+  answer time, the rounds (~13 s each) the rest. So fewer texts helps time as much as fewer rounds does.
+- **The loop's own eval** on the default loop (these changes, with the retries): 30/36, against 29/36 before; saved
+  as the new baseline. With wide boxes at high detail it gave 25/36 (the shelves of labels ran out of texts).
+
+![Answer time per question](times.png)
+
+**How answer time is estimated** (`run.answer_time`). Two real questions through Twilio from the Mac app:
+
+| Step | Measured |
+| --- | --- |
+| phone → Twilio, first text | ~2-4 s after sending |
+| each further text (3 code parts) | ~1 s apart |
+| Muse (+ SAM) on the bridge | 4-7 s a round (11-22 s in the first run) |
+| Twilio → phone, the reply | 3-4 s to delivered |
+| the app's pause before sending close-ups | 5 s, from when the reply leaves (was 10) |
+| lost texts | 1 of 34, recovered by RESEND (30 s wait) |
+
+A question's time ≈ rounds × (2 + 6) s + (rounds - 1) × 5 s + 3.5 s + texts × (1 + 38/34) s. The fire extinguisher
+over real SMS (3 rounds, 16 texts, nothing lost) took 60 s with the 10 s pause; the formula gives 53 s without
+losses. The rounds and texts come from each benchmark run (`rounds`, `messages`), so no SMS is sent to estimate it.
+
+**What a run costs.** `run.py` prints Muse's calls and tokens and SAM's calls. A question took about 5 Muse calls
+(~10k prompt + 3k completion tokens) and 5 SAM calls; 40 questions under a dollar. An image is cheap: a 128 px
+picture is ~28 prompt tokens, 512 px ~230, 1024 px ~880. The ~$30 the sweep cost came from its size, not the
+pictures: every setting on all three sets (about 2,900 loop runs and 11,500 SAM calls), roughly 1 cent a question.
+
+**Running many at once.** At 24-36 questions in parallel some Muse calls failed, and the loop turned each failure into
+"I can't tell" (the loop eval scored 0/36). `llm.chat` now retries rate limits, server errors and timeouts (four
+tries, backing off), and `run.py` records each question's failed calls in `errors`.
+
 ## What to change next
 
 1. **Make 256 px the normal close-up for search** (512 px for high detail), and keep the 128 px sketch as the first

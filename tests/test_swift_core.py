@@ -39,7 +39,7 @@ class SwiftCoreTest(unittest.TestCase):
         self.assertLess(abs(len(found["complete"][0]["data"]) - python), python * 0.5)  # about the same size
 
     def test_a_close_up_matches_the_python_crop(self):
-        for line in ("ZOOM ab 81 47 26 32 C", "ZOOM ab 93 53 10 8 C H", "ZOOM ab 10 10 60 40", "ZOOM ab 0 0 3 3 H"):
+        for line in ("ZOOM ab 81 47 26 32 C", "ZOOM ab 93 53 10 8 C H", "ZOOM ab 10 10 60 40", "ZOOM ab 0 0 3 3 H", "ZOOM ab 5 5 70 60 S"):
             out = cli("zoom", PHOTO, "ab", line)
             parts = out[:-2]
             data = codes.decode("\n".join(parts))["complete"][0]["data"]

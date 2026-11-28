@@ -9,12 +9,13 @@ public enum Codes {
 
     public struct Code { public let kind: Character; public let id: String; public let data: Data }
 
-    /// One "ZOOM <pic> x y w h[ C][ H]" line: a box in the sketch's pixels.
+    /// One "ZOOM <pic> x y w h[ C][ H][ S]" line: a box in the sketch's pixels (S: a search view, `high` px at quality 5).
     public struct Zoom {
         public let pic: String
         public let box: [Int]
         public let colour: Bool
         public let high: Bool
+        public var search = false
         public let range: Range<String.Index>
     }
 
@@ -40,7 +41,7 @@ public enum Codes {
     }
 
     private static let code = try! NSRegularExpression(pattern: "#([PZKMGTLSA])([0-9a-z]{2,4})\\.(\\d+)/(\\d+):([A-Za-z0-9+/=]*):([0-9a-f]{4})#")
-    private static let zoom = try! NSRegularExpression(pattern: "\\bZOOM\\s+([0-9a-z]{2,4})((?:\\s+\\d+){1,4})((?:\\s+[CH]\\b)*)", options: .caseInsensitive)
+    private static let zoom = try! NSRegularExpression(pattern: "\\bZOOM\\s+([0-9a-z]{2,4})((?:\\s+\\d+){1,4})((?:\\s+[CHS]\\b)*)", options: .caseInsensitive)
     private static let resendRx = try! NSRegularExpression(pattern: "\\bRESEND\\s+([0-9a-z]{2,4})((?:\\s+\\d+)+)", options: .caseInsensitive)
 
     private static func groups(_ m: NSTextCheckingResult, in s: String) -> [String] {
@@ -74,7 +75,9 @@ public enum Codes {
             let nums = g[2].split(whereSeparator: { $0.isWhitespace }).compactMap { Int($0) }
             let flags = g[3].uppercased().split(whereSeparator: { $0.isWhitespace })
             guard nums.count == 4, pic == nil || g[1].lowercased() == pic, let r = Range(m.range, in: message) else { return nil }
-            return Zoom(pic: g[1].lowercased(), box: nums, colour: flags.contains("C"), high: flags.contains("H"), range: r)
+            var z = Zoom(pic: g[1].lowercased(), box: nums, colour: flags.contains("C"), high: flags.contains("H"), range: r)
+            z.search = flags.contains("S") && !z.high
+            return z
         }
     }
 
@@ -100,6 +103,18 @@ public enum Codes {
         if text.allSatisfy({ gsm7.contains($0) }) { return text.count <= 160 ? 1 : (text.count + 152) / 153 }
         let units = text.utf16.count
         return units <= 70 ? 1 : (units + 66) / 67
+    }
+
+    /// A message as the texts a phone sends: a few code parts each (one long SMS can turn into an MMS on the way), the
+    /// words before the first code going with it.
+    public static func texts(_ message: String, partsPerText: Int) -> [String] {
+        var texts: [String] = [], cur: [String] = []
+        for line in message.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
+            cur.append(line)
+            if line.hasPrefix("#") && cur.filter({ $0.hasPrefix("#") }).count >= max(1, partsPerText) { texts.append(cur.joined(separator: "\n")); cur = [] }
+        }
+        if !cur.joined().trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { texts.append(cur.joined(separator: "\n")) }
+        return texts
     }
 
     static let gsm7 = Set("@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà")

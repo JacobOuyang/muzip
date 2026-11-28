@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(ROOT, "sim"))
 import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
-from evac import closer, codes, llm, router, store  # noqa: E402
+from evac import closer, codes, llm, router, smsimage, store  # noqa: E402
 from phones import Phone  # noqa: E402
 
 HERE = (40.6776, -74.0086)
@@ -123,12 +123,37 @@ class Loop(unittest.TestCase):
         self.assertEqual(self.seen, [1, 3])  # the second look had the photo and both close-ups
         self.assertTrue(texts[-1].startswith("Yes, a black widow."))
 
+    def test_a_wide_box_is_a_grey_search_view_and_a_tight_one_stays_as_asked(self):
+        self.script({"answer": "", "sure": "no", "need": [{"box": [0.0, 0.0, 0.5, 0.4], "colour": True, "look_at": "the left half"},
+                                                          {"box": [0.6, 0.6, 0.8, 0.8], "colour": True, "look_at": "the corner"}]},
+                    {"answer": "Yes.", "sure": "yes", "need": None})
+        saved, closer.WIDE_AS = closer.WIDE_AS, "search"  # an option (the default sends boxes as asked)
+        try:
+            texts = self.run_phone()
+        finally:
+            closer.WIDE_AS = saved
+        wide, tight = codes.zooms(texts[0])
+        self.assertEqual((wide.group(3) or "").split(), ["S"])   # sharp, grey, normal quality
+        self.assertEqual((tight.group(3) or "").split(), ["C"])
+        first = closer.got(store.find("inquiry")[0])[0]
+        self.assertEqual(max(store.image(first["zoom"]).size), codes.HIGH)
+
+    def test_a_search_view_is_smaller_than_high_detail(self):
+        real = os.path.join(os.path.dirname(__file__), "..", "sim", "samples", "real")
+        img = Image.open(os.path.join(real, sorted(f for f in os.listdir(real) if f.endswith(".jpg"))[0])).convert("RGB")
+        args = (img, (0, 0, img.width, img.height), smsimage.fit(img).size, [0, 0, 64, 50])
+        search = codes.crop_zoom(*args, side=codes.HIGH, search=True)[0]
+        high = codes.crop_zoom(*args, side=codes.HIGH)[0]
+        self.assertLessEqual(len(search), len(high))
+
     def test_sam_places_a_small_box_inside_a_close_up(self):
         # Muse asks for the spider by eye inside its first close-up, a little to the left; SAM finds it on that
         # close-up, and the request is moved onto SAM's outline.
         saved = (closer.sam.available, closer.sam.segment)
         closer.sam.available = lambda: True
-        closer.sam.segment = lambda img, phrase: [{"box": (50, 58, 62, 70), "score": 0.9, "mask": None}] if phrase == "spider" else []
+        # (in a 128 px close-up's pixels, scaled to the close-up's size: a box this wide comes back at high detail)
+        k = lambda img: max(img.size) / 128
+        closer.sam.segment = lambda img, phrase: [{"box": tuple(v * k(img) for v in (50, 58, 62, 70)), "score": 0.9, "mask": None}] if phrase == "spider" else []
         try:
             self.script({"answer": "", "sure": "no", "need": {"box": [0.5, 0.0, 1.0, 0.5], "colour": True, "look_at": "the corner"}},
                         {"answer": "", "sure": "no", "need": {"in": 2, "box": [0.3, 0.4, 0.4, 0.5], "colour": True, "look_at": "the spider",
@@ -142,7 +167,8 @@ class Loop(unittest.TestCase):
         self.assertEqual(inq["meta"]["decisions"][1]["need"]["snapped"], 0.9)
         cw, ch = store.image(first["zoom"]).size
         x, y, w, h = first["got_box"]  # where SAM's outline is in the sketch's pixels
-        sx, sy = x + (56 / cw) * w, y + (64 / ch) * h
+        s = max(cw, ch) / 128
+        sx, sy = x + (56 * s / cw) * w, y + (64 * s / ch) * h
         bx, by, bw, bh = second["box"]  # the box the phone was asked for is centred on it, not where Muse drew it
         self.assertAlmostEqual(bx + bw / 2, sx, delta=1.0)
         self.assertAlmostEqual(by + bh / 2, sy, delta=1.0)

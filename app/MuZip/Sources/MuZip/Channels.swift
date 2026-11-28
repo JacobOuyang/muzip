@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import MuZipCore
 
 /// How texts reach the MuZip number and how its replies come back. Every channel carries the same text codes.
 protocol Channel: AnyObject {
@@ -62,13 +63,7 @@ final class SMSChannel: Channel {
 
     /// A long message goes as several texts of a few code parts each (one long SMS can turn into an MMS on the way).
     func send(_ text: String) async throws {
-        var texts: [String] = [], cur: [String] = []
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
-            cur.append(line)
-            if line.hasPrefix("#") && cur.filter({ $0.hasPrefix("#") }).count >= partsPerText { texts.append(cur.joined(separator: "\n")); cur = [] }
-        }
-        if !cur.isEmpty { texts.append(cur.joined(separator: "\n")) }
-        for t in texts {
+        for t in Codes.texts(text, partsPerText: partsPerText) {
             let esc = t.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
             try await onMain("""
                 tell application "Messages"

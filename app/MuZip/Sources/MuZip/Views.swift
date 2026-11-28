@@ -34,7 +34,7 @@ struct ContentView: View {
                     ForEach(model.inquiries) { q in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(q.question).lineLimit(2)
-                            Text("\(model.channelUsed(q).rawValue) · \(q.textsSent) texts\(q.done ? "" : " · asking")")
+                            Text("\(model.channelUsed(q).rawValue) · \(q.textsSent) parts\(q.done ? "" : " · asking")")
                                 .font(.caption).foregroundStyle(.secondary)
                         }.tag(q.id)
                     }
@@ -154,8 +154,10 @@ struct InquiryView: View {
 }
 
 struct PhotoPane: View {
+    @EnvironmentObject var model: AppModel
     let q: Inquiry
     @State private var hover: Int?
+    @State private var shown: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -165,25 +167,25 @@ struct PhotoPane: View {
                 ZStack(alignment: .topLeading) {
                     Image(decorative: q.photo.image, scale: 1).resizable().frame(width: w, height: h)
                     ForEach(Array(q.closeUps.enumerated()), id: \.offset) { i, c in
-                        Rectangle().strokeBorder(c.colour ? Color.orange : Color.accentColor, lineWidth: hover == i ? 3 : 2)
-                            .frame(width: c.crop.width * s, height: c.crop.height * s)
-                            .offset(x: c.crop.minX * s, y: c.crop.minY * s)
-                        Text("\(i + 1)").font(.caption.bold()).padding(3).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4))
-                            .offset(x: c.crop.minX * s + 3, y: c.crop.minY * s + 3)
+                        let r = CGRect(x: c.crop.minX * s, y: c.crop.minY * s, width: c.crop.width * s, height: c.crop.height * s)
+                        BoxMark(n: i + 1, colour: c.colour, rect: r, lit: hover == i || shown == i, room: geo.size)
+                            .onTapGesture { shown = i }
+                            .onHover { hover = $0 ? i : nil }
                     }
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             }
-            Text("Your photo stays on this Mac. The boxes are the close-ups sent.").font(.caption).foregroundStyle(.secondary)
+            Text("Your photo stays on this Mac. The boxes are the close-ups sent: click one, or a picture below, to see it as Muse did.").font(.caption).foregroundStyle(.secondary)
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("What Muse saw").font(.caption).foregroundStyle(.secondary)
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
-                            Seen(data: q.sketch, label: "sketch")
+                            Seen(data: q.sketch, label: "sketch").onTapGesture { shown = -1 }
                             ForEach(Array(q.closeUps.enumerated()), id: \.offset) { i, c in
-                                Seen(data: c.data, label: "\(i + 1)\(c.colour ? " C" : "")\(c.high ? " H" : "")")
+                                Seen(data: c.data, label: "\(i + 1)\(c.colour ? " C" : "")\(c.high ? " H" : c.search ? " S" : "")")
                                     .onHover { hover = $0 ? i : nil }
+                                    .onTapGesture { shown = i }
                             }
                         }
                     }
@@ -191,13 +193,82 @@ struct PhotoPane: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("Sent so far").font(.caption).foregroundStyle(.secondary)
-                    Text("\(q.textsSent) texts").font(.title2.weight(.medium))
+                    Text("\(q.textsSent) parts").font(.title2.weight(.medium))
+                    Text(model.channelUsed(q) == .sms ? "in \(model.texts(q)) texts" : "simulated, no texts").font(.caption).foregroundStyle(.secondary)
                     Text("\(ByteCountFormatter.string(fromByteCount: Int64(q.bytesSent), countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: Int64(q.photo.fileBytes), countStyle: .file))")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                .help("A part is one SMS of 153 characters, what a carrier counts; a text is one message, a few parts long.")
             }
         }
         .padding(16)
+        .sheet(item: Binding(get: { shown.map(Shown.init) }, set: { shown = $0?.i })) { s in
+            Enlarged(q: q, i: s.i) { shown = nil }
+        }
+    }
+}
+
+private struct Shown: Identifiable { let i: Int; var id: Int { i } }
+
+/// One close-up's box on the photo, its number outside the box (above it, or below when there is no room) so it never
+/// covers what Muse looked at.
+struct BoxMark: View {
+    let n: Int
+    let colour: Bool
+    let rect: CGRect
+    let lit: Bool
+    let room: CGSize
+
+    var body: some View {
+        let tint = colour ? Color.orange : Color.accentColor
+        let above = rect.minY >= 20
+        ZStack(alignment: .topLeading) {
+            Rectangle().strokeBorder(tint, lineWidth: lit ? 3 : 2)
+                .background(Rectangle().fill(tint.opacity(lit ? 0.15 : 0.001)))
+                .frame(width: max(rect.width, 6), height: max(rect.height, 6))
+                .offset(x: rect.minX, y: rect.minY)
+            Text("\(n)").font(.caption.bold()).foregroundStyle(.white)
+                .padding(.horizontal, 5).padding(.vertical, 1)
+                .background(tint, in: RoundedRectangle(cornerRadius: 4))
+                .offset(x: min(rect.minX, room.width - 24), y: above ? rect.minY - 19 : min(rect.maxY + 2, room.height - 18))
+                .allowsHitTesting(false)
+        }
+        .contentShape(Rectangle().offset(x: rect.minX, y: rect.minY).size(width: max(rect.width, 6), height: max(rect.height, 6)))
+    }
+}
+
+/// A picture as Muse got it, large, without smoothing: the sketch (i = -1) or close-up i, with what it cost.
+struct Enlarged: View {
+    let q: Inquiry
+    let i: Int
+    let close: () -> Void
+
+    var body: some View {
+        let data = i < 0 ? q.sketch : q.closeUps[i].data
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(i < 0 ? "The sketch" : "Close-up \(i + 1)").font(.headline)
+                Spacer()
+                Button("Done", action: close).keyboardShortcut(.cancelAction)
+            }
+            if let src = CGImageSourceCreateWithData(data as CFData, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+                Image(decorative: img, scale: 1).resizable().interpolation(.none).scaledToFit()
+                    .frame(width: 512 * CGFloat(img.width) / CGFloat(max(img.width, img.height)),
+                           height: 512 * CGFloat(img.height) / CGFloat(max(img.width, img.height)))
+                Text(detail(img, data)).font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .padding(20)
+    }
+
+    private func detail(_ img: CGImage, _ data: Data) -> String {
+        let base = "\(img.width)×\(img.height) px, \(data.count) bytes"
+        guard i >= 0 else { return base + ", grey, the whole photo" }
+        let c = q.closeUps[i]
+        let x = Double(c.crop.minX) / Double(q.photo.width) * 100, y = Double(c.crop.minY) / Double(q.photo.height) * 100
+        let w = Double(c.crop.width) / Double(q.photo.width) * 100, h = Double(c.crop.height) / Double(q.photo.height) * 100
+        return base + (c.colour ? ", colour" : ", grey") + (c.high ? ", high detail" : "")
+            + String(format: ", from %.0f%%, %.0f%% of the photo, %.0f%% × %.0f%% of it (%d × %d of its pixels)", x, y, w, h, Int(c.crop.width), Int(c.crop.height))
     }
 }
 
@@ -241,15 +312,15 @@ struct Thread: View {
     @ViewBuilder func bubble(_ e: Inquiry.Event) -> some View {
         switch e {
         case .asked(let question, let texts, let bytes):
-            Bubble(text: question, meta: "sketch, \(Photo.side) px grey · \(bytes) bytes · \(texts) texts", mine: true)
+            Bubble(text: question, meta: "sketch, \(Photo.side) px grey · \(bytes) bytes · \(texts) parts", mine: true)
         case .muse(let words):
             Bubble(text: words, meta: "Muse")
         case .closeUps(let cs, let texts):
             let what = cs.map { "\($0.size.0)×\($0.size.1)\($0.colour ? " colour" : " grey")\($0.high ? ", high detail" : "")" }.joined(separator: " + ")
             Bubble(text: cs.count == 1 ? "Close-up sent automatically" : "\(cs.count) close-ups sent automatically",
-                   meta: "\(what) · \(cs.reduce(0) { $0 + $1.data.count }) bytes · \(texts) texts", mine: true)
+                   meta: "\(what) · \(cs.reduce(0) { $0 + $1.data.count }) bytes · \(texts) parts", mine: true)
         case .answer(let a):
-            Bubble(text: a, meta: "answer · \(q.textsSent) texts in all", answer: true)
+            Bubble(text: a, meta: "answer · \(q.textsSent) parts\(model.channelUsed(q) == .sms ? " in \(model.texts(q)) texts" : "") in all", answer: true)
         case .note(let n):
             Text(n).font(.caption).foregroundStyle(.secondary)
         }

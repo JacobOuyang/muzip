@@ -146,8 +146,10 @@ def picture(img, tones=True, parts=None, ident=None):
     return out
 
 
-# "ZOOM 3f 40 22 30 30" or "ZOOM 3f 2", then flags: " C" for colour, " H" for high detail (HIGH px, not 128).
-ZOOM = re.compile(r"\bZOOM\s+([0-9a-z]{2,4})((?:\s+\d+){1,4})((?:\s+[CH]\b)*)", re.I)
+# "ZOOM 3f 40 22 30 30" or "ZOOM 3f 2", then flags: " C" for colour, " H" for high detail (HIGH px, not 128, grey at
+# quality 20 to read small text), " S" for a search view (HIGH px at the normal quality 5: big enough to spot a small
+# thing in a wide box, about 60% of H's bytes).
+ZOOM = re.compile(r"\bZOOM\s+([0-9a-z]{2,4})((?:\s+\d+){1,4})((?:\s+[CHS]\b)*)", re.I)
 HIGH = 256
 MIN_CROP = 48  # the smallest crop, in the original's pixels: one warning light on a dashboard photo
 
@@ -155,7 +157,7 @@ MIN_CROP = 48  # the smallest crop, in the original's pixels: one warning light 
 def zoom_options(m):
     """A ZOOM match's flags -> crop_zoom's keyword arguments."""
     flags = (m.group(3) or "").upper().split()
-    return {"colour": "C" in flags, "side": HIGH if "H" in flags else None}
+    return {"colour": "C" in flags, "side": HIGH if "H" in flags or "S" in flags else None, "search": "S" in flags and "H" not in flags}
 
 
 def answer_zoom(img, m, ident, code=None):
@@ -211,7 +213,7 @@ def zoom(message):
     return "Closer look at %s in picture %s:" % (what, ident), out
 
 
-def crop_zoom(img, region, size, box, colour=False, side=None):
+def crop_zoom(img, region, size, box, colour=False, side=None, search=False):
     """A closer look at `box` (x, y, w, h in the pixels of a picture that showed `region` of `img` at `size`) ->
     (WebP bytes, the crop's region in img, the crop as a box in the picture's pixels, the size it is sent at). The
     crop has a little margin and the box's own shape (a square crop of a wide box, such as a dashboard's cluster or a
@@ -220,7 +222,8 @@ def crop_zoom(img, region, size, box, colour=False, side=None):
     shows nothing new), so one small icon can be looked at by itself. The server crops its kept originals this way; a
     phone, its own photos.
     colour=True sends the crop in colour (when colour decides the answer); side=HIGH sends it at 256 px instead of
-    128 (grey at quality 20, not 5), for small text or many small things (about 3-4x the texts)."""
+    128 (grey at quality 20, not 5), for small text or many small things (about 3-4x the texts); search=True keeps
+    quality 5 at that side (a wide box searched for something small: about 2-3x the texts)."""
     from . import smsimage
     side = side or smsimage.SIDE
     (x0, y0, x1, y1), (w, h), (bx, by, bw, bh) = region, size, box
@@ -231,7 +234,7 @@ def crop_zoom(img, region, size, box, colour=False, side=None):
     rx1, ry1 = min(img.width, cx + hw), min(img.height, cy + hh)
     crop = img.crop((round(rx0), round(ry0), round(rx1), round(ry1)))
     box = [(rx0 - x0) / sx, (ry0 - y0) / sy, (rx1 - rx0) / sx, (ry1 - ry0) / sy]
-    quality = 20 if side > smsimage.SIDE else 5  # high detail is asked for to read small text: q5 blurs a 6 into an 8
+    quality = 20 if side > smsimage.SIDE and not search else 5  # high detail is to read small text: q5 blurs a 6 into an 8
     return (smsimage.webp(crop, side=side, quality=quality, colour=colour), [rx0, ry0, rx1, ry1], box,
             list(smsimage.fit(crop, side).size))
 

@@ -45,14 +45,16 @@ image the box is drawn on: 1 = the photo, 2… = close-ups; `in_photo` converts 
 `detail` normal/high, `look_at`, `to_see`, `object`}, or a list of up to `AT_ONCE` (3) of those (two warning lights: one
 round trip); a decision keeps the first as `need` and all as `needs`. `_snap`: for a small box (narrower than `SNAP`
 40% of the close-up it is drawn on) with a named `object`, SAM 3.1 runs on that close-up and the box moves onto the
-outline nearest Muse's, plus `SNAP_MARGIN` 30% (Muse's own boxes on the lights were 25-40 photo px off). Up to two notes per decision re-ask Muse: `repeated` refuses a
+outline nearest Muse's, plus `SNAP_MARGIN` 30% (Muse's own boxes on the lights were 25-40 photo px off). A box wider or taller than `WIDE`
+(a quarter of the photo) is a search; `WIDE_AS` "" (default: as asked), "high" (V*: 55% → 68%, ~75% more texts) or
+"search" (`S`, 45%). `evals/bench/run.py --wide` and `plot.py`; it records rounds and texts and estimates SMS answer time. Up to two notes per decision re-ask Muse: `repeated` refuses a
 box overlapping a view it has (IoU ≥ `SAME` 0.6) at no more detail, and an unsure answer while looks remain is sent back
 once. Budget: `BUDGET` (160) texts from the phone or `MAX_VIEWS` (8) close-ups; out of looks with no answer, it is asked once
 to say what it sees and how sure (it may say it can't tell: forcing an answer made misreads). An empty question is a
 share (`SHARE`: one close-up, forced colour + high, then one sentence); `router.SHOW` ("@MuZip show me …") counts as
 empty. `start` carries close-ups this phone already sent of the same pic id into `views` as `known` (free, outside the
 budget), so a second question in a group pays only for what is new. `_reply` turns a
-`need` (or each of `needs`) into words + one `ZOOM <pic id> x y w h[ C][ H]` line each (box in the 128 px sketch's pixels). `receive(who, parent, box,
+`need` (or each of `needs`) into words + one `ZOOM <pic id> x y w h[ C][ H][ S]` line each (box in the 128 px sketch's pixels). `receive(who, parent, box,
 data)` takes the phone's `Z` code (one per close-up, in the order asked; the router feeds every Z in a message, and
 Muse decides again only after the last): a `zoom` record, `full` when it came back `FULL` (1.3)× wider than asked or smaller than the size it
 would be sent at (either way, the photo's own pixels), its texts, and `_outline`: SAM 3.1 on the close-up for `need.object` (a match ≥ `SAM_MIN` 0.5 and ≥
@@ -68,7 +70,8 @@ updates `evals/loop/BASELINE.json`).
 the basic SMS alphabet; `decode` reassembles any order and names missing parts; `resend` answers `RESEND id n…` from
 the parts a record `sent`. `P`: the sketch (`smsimage.webp`: 128 px grey, contrast-stretched, WebP q5). `Z`: a close-up
 (`zoom_head`: length byte + parent id + box as 4 × uint16 /64, then WebP). `ZOOM` regex group 3 holds the flags;
-`zoom_options` → `crop_zoom(colour=, side=)`: colour is q30, `H` is `HIGH` 256 px (grey q20); the crop keeps the box's
+`zoom_options` → `crop_zoom(colour=, side=, search=)`: colour is q30, `H` is `HIGH` 256 px (grey q20), `S` is a search
+view (`HIGH` px at q5); the crop keeps the box's
 shape with a 20% margin, each side at least `MIN_CROP` (48) of the original's pixels, and is never enlarged (a smaller
 crop goes at its own size). A message may ask for several close-ups (one ZOOM line each); `zooms` finds them and
 `answer_zooms` answers them all in one message, each Z code with its own id (`<pic>z`, `<pic>y`, ...: a shared id merged
@@ -94,7 +97,7 @@ WhatsApp on a Mac: `sim/wa_phone.py` fills WhatsApp Desktop via `whatsapp://send
 holds the Accessibility grant and never touches ~/Documents: macOS's per-app Documents check stalled an earlier app).
 
 **SMS (`evac/sms.py`).** Texts to the MuZip number reach `POST /sms` on the same bridge. It buffers each sender's
-texts until every code in them is complete (then one `router.handle`), asks `RESEND` after `WAIT` (90 s), prefixes
+texts until every code in them is complete (then one `router.handle`), asks `RESEND` after `WAIT` (30 s), prefixes
 replies "MuZip: " and adds the STOP line to a question's first reply (what the number's A2P registration says; the
 terms/privacy pages are `docs/terms/`, `docs/privacy/`). `.env`: `SMS_FROM` (the registered number; its campaign is
 verified and its webhook is `PUBLIC_URL`/sms, to update whenever the tunnel's address changes).
@@ -160,6 +163,8 @@ every photo at once; WebP gets the loop's median bytes; the full photo is a ≤ 
 
 Things that are easy to break:
 
+- **Parallel evals hit failed calls:** `llm._post` retries 429s, 5xx and timeouts; without it a failed call became
+  "I can't tell" silently (the loop eval scored 0/36). `llm.USAGE` adds up calls and tokens (and SAM's calls).
 - **Muse Spark reasons before answering** and those tokens count toward `max_completion_tokens`; at default effort a
   small decision took 5–10 s, `minimal` gives the same answers in 1–2 s. An empty `content` with
   `finish_reason=length` means reasoning ate the limit.

@@ -65,8 +65,8 @@ public final class Photo {
         let r = { (v: Double) in v.rounded(.toNearestOrEven) }
         let rect = CGRect(x: r(rx0), y: r(ry0), width: r(rx1) - r(rx0), height: r(ry1) - r(ry0))
         let crop = image.cropping(to: rect)!
-        let side = z.high ? Codes.high : Photo.side
-        let data = z.colour ? Picture.colour(crop, side: side, quality: 30) : Picture.grey(crop, side: side, quality: side > Photo.side ? 20 : 5)
+        let side = z.high || z.search ? Codes.high : Photo.side
+        let data = z.colour ? Picture.colour(crop, side: side, quality: 30) : Picture.grey(crop, side: side, quality: side > Photo.side && !z.search ? 20 : 5)
         return (data, [rx0 / sx, ry0 / sy, (rx1 - rx0) / sx, (ry1 - ry0) / sy], rect, Photo.fit(crop.width, crop.height, side: side))
     }
 }
