@@ -455,14 +455,14 @@ var KIT = (function () {
     if (!blob || blob.type !== "image/webp") blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", colour ? 0.5 : 0.3));  // Safari
     return {bytes: new Uint8Array(await blob.arrayBuffer()), box: [x0 / sx, y0 / sy, (x1 - x0) / sx, (y1 - y0) / sy], canvas: c};
   }
-  const ZOOM_ASK = /\bZOOM\s+([0-9a-z]{2,4})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)((?:\s+[CH]\b)*)/gi;
+  const ZOOM_ASK = /\bZOOM\s+([0-9a-z]{2,4})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)((?:\s+[CHS]\b)*)/gi;  // S: a search view, 256 px
   // A message asking for closer looks at this phone's photos -> [{id, colour, parts (the Z code to send), canvas}].
   async function answerZoom(text) {
     const out = [];
     for (const m of (text || "").matchAll(ZOOM_ASK)) {
       const id = m[1].toLowerCase(); if (!OWN[id]) continue;
       const flags = (m[6] || "").toUpperCase(), colour = flags.includes("C");
-      const got = await cropBox(id, [+m[2], +m[3], +m[4], +m[5]], colour, flags.includes("H") ? 256 : 128);
+      const got = await cropBox(id, [+m[2], +m[3], +m[4], +m[5]], colour, flags.includes("H") || flags.includes("S") ? 256 : 128);
       const head = new Uint8Array(1 + id.length + 8), dv = new DataView(head.buffer);
       head[0] = id.length; for (let i = 0; i < id.length; i++) head[1 + i] = id.charCodeAt(i);
       got.box.forEach((v, i) => dv.setUint16(1 + id.length + 2 * i, Math.max(0, Math.min(65535, Math.round(v * 64)))));

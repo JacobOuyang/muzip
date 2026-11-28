@@ -53,8 +53,32 @@ SETS = ("vstar", "hrbench", "textvqa")
 LOOP = ["evac/closer.py", "evac/codes.py", "evac/smsimage.py", "evac/router.py", "evac/sam.py", "evac/llm.py"]
 RUNNER = "1"  # bump when muzip() changes what it records (this script is left out of the hash, so reports can change)
 DEFAULT = (smsimage.SIDE, codes.HIGH, closer.MAX_VIEWS, closer.BUDGET)  # the loop as it ships
+DEFAULT_WIDE = closer.WIDE_AS
 ASK_LETTER = "Reply with the letter and the option, for example \"(B) red\"."
 ASK_OPEN = "Reply with just the answer, in a few words."
+# Answer time over SMS, from two real runs through Twilio (evals/bench/RESULTS.md). A round: the phone's first text
+# arrives ~2 s after sending, then one ~1 s apart (three code parts each); Muse and SAM take ~6 s; the reply is
+# delivered ~3.5 s after it leaves, and the app waits 5 s (from when the reply leaves) before sending close-ups, so
+# the request shows first in Messages. A lost text (1 in 34 so far) costs the RESEND wait (30 s) and ~8 s more.
+UP_FIRST, PER_TEXT, SERVER, DOWN, PAUSE, LOSS, LOST = 2.0, 1.0, 6.0, 3.5, 5.0, 1 / 34, 38.0
+PARTS_PER_TEXT = 3
+
+
+def texts_of(message):
+    """Texts a phone sends a message as: PARTS_PER_TEXT code parts each, the words going with the first (as MuZip's
+    apps send it, Codes.texts)."""
+    n = sum(1 for line in message.split("\n") if line.startswith("#"))
+    return max(1, -(-n // PARTS_PER_TEXT))
+
+
+def answer_time(r):
+    """Estimated seconds from asking to the answer over SMS, for one question's result (rounds, phone texts)."""
+    rounds, texts = r.get("rounds", 0), r.get("messages", 0)
+    if not rounds:
+        return None
+    return rounds * (UP_FIRST + SERVER) + (rounds - 1) * max(DOWN, PAUSE) + DOWN + texts * (PER_TEXT + LOSS * LOST)
+
+
 SEEN = 16  # a target this many pixels long in some close-up counts as seen (V*: right 85% when seen, 27% when not)
 
 
@@ -66,11 +90,12 @@ def loop_hash():
     return h.hexdigest()[:10]
 
 
-def tag_for(side, high, views, budget):
+def tag_for(side, high, views, budget, wide=None):
     """Where a MuZip setting's results go: the loop's hash, plus the setting when it isn't the loop's own."""
+    w = "" if wide is None else "-w" + (wide or "off")  # named whenever it is chosen, so runs stay comparable
     if (side, high, views, budget) == DEFAULT:
-        return loop_hash()
-    return loop_hash() + "-s%d-h%d-v%d-b%d" % (side, high, views, budget)
+        return loop_hash() + w
+    return loop_hash() + "-s%d-h%d-v%d-b%d" % (side, high, views, budget) + w
 
 
 def load(name):
@@ -167,7 +192,10 @@ def muzip(item, img, n):
             "texts": sum(codes.sms_parts(m) for m in phone.outbox), "bytes": sum(len(c["data"]) for c in sent), "views": len(views),
             "boxes": [dict(box=v["got_box"], colour=v["colour"], high=v.get("high", False), side=max(store.image(v["zoom"]).size),
                            object=v.get("object", "")) for v in views],
-            "scale": img.size[0] / meta["pic"]["size"][0] if meta else 0}
+            "scale": img.size[0] / meta["pic"]["size"][0] if meta else 0,
+            "errors": [d["error"] for d in meta.get("decisions", []) if d.get("error")],  # model calls that failed
+            "rounds": len(phone.outbox),  # messages the phone sent: the question, then one per answer to a ZOOM
+            "messages": sum(texts_of(m) for m in phone.outbox)}
 
 
 def one_look(item, shown):
@@ -236,6 +264,9 @@ def report(way, items, rows):
             statistics.median(r.get("bytes", 0) for _, r in part))
         if way == "muzip":
             line += "  texts %g  close-ups %g" % (statistics.median(r.get("texts", 0) for _, r in part), statistics.median(r.get("views", 0) for _, r in part))
+            times = [answer_time(r) for _, r in part if answer_time(r)]
+            if times:
+                line += "  rounds %g  answer in ~%.0f s" % (statistics.median(r.get("rounds", 0) for _, r in part), statistics.median(times))
             s = [(seen(it, r), r["score"]) for it, r in part]
             if s[0][0] is not None:
                 hit = [x for ok, x in s if ok]
@@ -273,11 +304,14 @@ def main():
     a.add_argument("--high", type=int, default=DEFAULT[1], help="px of a high-detail close-up (codes.HIGH)")
     a.add_argument("--max-views", type=int, default=DEFAULT[2], help="close-ups Muse may ask for (closer.MAX_VIEWS)")
     a.add_argument("--budget", type=int, default=DEFAULT[3], help="texts the phone may send in all (closer.BUDGET)")
+    a.add_argument("--wide", choices=["off", "high", "search"], help="what a wide box comes back as (closer.WIDE_AS)")
     a.add_argument("--curve", action="store_true", help="print the bytes-vs-right curve")
     a.add_argument("--workers", type=int, default=24)
     args = a.parse_args()
     smsimage.SIDE, codes.HIGH, closer.MAX_VIEWS, closer.BUDGET = args.side, args.high, args.max_views, args.budget
-    tag = tag_for(args.side, args.high, args.max_views, args.budget)
+    if args.wide:
+        closer.WIDE_AS = "" if args.wide == "off" else args.wide
+    tag = tag_for(args.side, args.high, args.max_views, args.budget, closer.WIDE_AS if args.wide else None)
     ways = args.ways.split(",")
     store.use(tempfile.mkdtemp())
     t = time.time()
@@ -304,7 +338,9 @@ def main():
             print(report(way, items, results[way]))
         if args.curve:
             print(curve(items, results))
-    print("%.0f s" % (time.time() - t))
+    u = llm.USAGE
+    print("%.0f s; Muse %d calls, %d prompt + %d completion tokens; SAM %d calls (cached runs and SAM replies cost nothing)" % (
+        time.time() - t, u["calls"], u["prompt"], u["completion"], u.get("sam", 0)))
 
 
 if __name__ == "__main__":

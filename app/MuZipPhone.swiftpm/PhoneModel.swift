@@ -25,6 +25,9 @@ final class PhoneModel: ObservableObject {
     @AppStorage("partsPerText") var partsPerText = 3
 
     private var channelOf: [UUID: PhoneChannel] = [:]
+    private var textsOf: [UUID: Int] = [:]
+    /// Messages sent for `q` by SMS (each a few code parts); `q.textsSent` counts the SMS parts, what a carrier counts.
+    func texts(_ q: Inquiry) -> Int { textsOf[q.id] ?? 0 }
     static let separator = "~~~"         // between texts, for the Shortcut's "Split Text"
 
     var open: Inquiry? { inquiries.first { !$0.done } }
@@ -46,7 +49,7 @@ final class PhoneModel: ObservableObject {
         if let back = q.receive(text) {
             send(back, for: q)
         } else if q.done {
-            status = "Answered: \(q.textsSent) texts, \(q.bytesSent.formatted()) bytes sent"
+            status = "Answered: \(q.textsSent) parts, \(q.bytesSent.formatted()) bytes sent"
         }
         objectWillChange.send()
     }
@@ -65,22 +68,18 @@ final class PhoneModel: ObservableObject {
     private func send(_ message: String, for q: Inquiry) {
         error = nil
         let how = channelOf[q.id] ?? channel
-        status = "Sending \(Codes.smsParts(message)) texts by \(how.rawValue)…"
+        let texts = Codes.texts(message, partsPerText: partsPerText)
+        if how == .sms { textsOf[q.id, default: 0] += texts.count }
+        status = how == .sms ? "Sending \(Codes.smsParts(message)) parts in \(texts.count) texts…" : "Sending \(Codes.smsParts(message)) parts, simulated…"
         objectWillChange.send()
         switch how {
-        case .sms: sendBySMS(message)
+        case .sms: sendBySMS(texts)
         case .simulated: sendSimulated(message)
         }
     }
 
     /// The Shortcut gets the texts joined by "~~~" lines; it splits them and sends each to the MuZip number.
-    private func sendBySMS(_ message: String) {
-        var texts: [String] = [], cur: [String] = []
-        for line in message.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
-            cur.append(line)
-            if line.hasPrefix("#") && cur.filter({ $0.hasPrefix("#") }).count >= max(1, partsPerText) { texts.append(cur.joined(separator: "\n")); cur = [] }
-        }
-        if !cur.isEmpty { texts.append(cur.joined(separator: "\n")) }
+    private func sendBySMS(_ texts: [String]) {
         let q = strictQuery([("name", shortcutName), ("input", "text"),
                              ("text", texts.joined(separator: "\n\(PhoneModel.separator)\n")), ("x-success", "muzip://sent")])
         open(URL(string: "shortcuts://x-callback-url/run-shortcut?" + q), else: "Couldn't open Shortcuts. Set up \"\(shortcutName)\" first (Settings → Set up SMS).")

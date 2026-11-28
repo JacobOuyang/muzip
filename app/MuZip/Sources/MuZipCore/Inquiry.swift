@@ -17,6 +17,7 @@ public final class Inquiry: Identifiable {
         public let crop: CGRect          // in the photo's pixels
         public let colour: Bool
         public let high: Bool
+        public var search = false        // a search view: sharp but at normal quality
         public let data: Data            // the WebP sent
         public let size: (Int, Int)
     }
@@ -76,7 +77,9 @@ public final class Inquiry: Identifiable {
             let parts = Codes.parts(kind: "Z", data: Codes.zoomHead(parent: pic, box: c.box) + c.data, id: id)
             sent[id] = parts
             outs.append(parts.joined(separator: "\n"))
-            ups.append(CloseUp(crop: c.crop, colour: z.colour, high: z.high, data: c.data, size: c.size))
+            var up = CloseUp(crop: c.crop, colour: z.colour, high: z.high, data: c.data, size: c.size)
+            up.search = z.search
+            ups.append(up)
             bytesSent += c.data.count
         }
         let message = outs.joined(separator: "\n")

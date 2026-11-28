@@ -44,6 +44,12 @@ SHARE = ("This photo was just shared with a group chat, with no question. Ask fo
          "group most needs to see sharp (what happened, and to what or whom), then say in one short sentence what it shows.")
 SNAP = 0.4      # a box Muse draws inside a close-up narrower than this share of it is placed by SAM 3.1 (see _snap)
 SNAP_MARGIN = 0.3  # around SAM's outline, on each side, as a share of its size
+WIDE = 0.25     # a box wider or taller than this share of the photo is a search: on V* a target 4 px in the sketch
+                # shows ~12 px on a 128 px close-up of a third of the photo, ~24 px at 256, and answers were right
+                # 80-95% when it showed 16 px or more, 7-33% when not (evals/bench/RESULTS.md)
+WIDE_AS = ""    # what a wide box comes back as: "" (as asked: 128 px, ~5 texts grey / ~9 colour), "high" (high detail, in
+                # colour if asked: ~28; V*: 55% -> 68% right, ~75% more texts, ~25% longer) or "search" (256 px grey at
+                # normal quality, the ZOOM's S, ~16: 45%, colour questions had to look again). evals/bench/RESULTS.md
 
 ASK = """Someone texted you a question about a photo. Their phone has the full photo, but over text you only get small
 pieces of it. {views}
@@ -64,7 +70,7 @@ symbol, nothing else in it, and ask for all of them in the same reply (need as a
 come back together. Closer looks come back at up to {side} pixels (a small thing at the photo's full
 resolution, as many pixels as it has there); to read small text or tell many small things apart (a timetable, price tags, a shelf of labels), ask for high
 detail: {high} pixels, about 3 to 4 times the texts. Each image says how much closer it is than the whole photo: asking
-again for about the same part at the same detail shows nothing new, so draw a smaller box or ask for high detail.
+again for about the same part at the same detail shows nothing new, so draw a smaller box or ask for high detail.{wide}
 {budget}
 
 Reply with JSON: {{"answer": your answer in one or two short plain sentences, or "" if you ask for a closer look,
@@ -74,6 +80,15 @@ Reply with JSON: {{"answer": your answer in one or two short plain sentences, or
 under its body", "object": the one thing whose detail decides the answer, in one or two plain words such as "spider" or "warning light" (the
 thing itself, not the area around it such as "dashboard": a segmentation model outlines what you name)}},
 "safety": one short line of safety advice if the thing could hurt someone, else ""}}"""
+
+
+WIDE_NOTE = {
+    "search": (" A box wider or taller than a quarter of the photo is a search: it comes back sharp ({high} pixels) in grey, "
+               "to find something small in a big area; then ask for a tight box around what you found, in colour if "
+               "you need its colour."),
+    "high": (" A box wider or taller than a quarter of the photo comes back at high detail by itself, so a search over "
+             "a big area can still find something small; a tight box costs less."),
+}
 
 
 def enlarged(img):
@@ -97,7 +112,7 @@ def _views(inq):
         label =("Image %d is a closer look at the part of the photo from %d%% to %d%% across and %d%% to %d%% down, "
                  "%s, %s (%d pixels, about %d times closer than image 1), sent back by their phone (%d texts)." % (
                      i, 100 * x / w, 100 * (x + bw) / w, 100 * y / h, 100 * (y + bh) / h, "in colour" if v["colour"] else "in grey",
-                     "in high detail" if v.get("high") else "in normal detail", px,
+                     "in high detail" if v.get("high") else "as a search view" if v.get("search") else "in normal detail", px,
                      max(1, round(max(w / bw, h / bh) * px / smsimage.SIDE)), v.get("texts", 0)))
         if v.get("known"):
             label += " Their phone sent it for an earlier question about this photo; you have it at no cost."
@@ -127,7 +142,7 @@ def _decide(inq):
               "%d in colour, 3 to 4 times that in high detail; %d texts left in all)." % (used, left, "" if left == 1 else "s", look, 3 * look, BUDGET - used) if left > 0 else
               "You can't ask for more: answer now with what you have, and say how sure you are.")
     content = [{"type": "text", "text": ASK.format(views=" ".join(v[0] for v in views), question=rec["meta"]["question"], budget=budget,
-                                                   side=smsimage.SIDE, high=codes.HIGH)}]
+                                                   side=smsimage.SIDE, high=codes.HIGH, wide=WIDE_NOTE.get(WIDE_AS, "").replace("{high}", str(codes.HIGH)))}]
     content += [llm.image_part(png) for _, png in views]
     for attempt in range(3):
         try:
@@ -169,6 +184,13 @@ def _decide(inq):
             need.update(colour=True, high=True)
     for need in needs:
         _snap(rec, need)
+        l, t, r, b = need["box"]
+        if WIDE_AS and not need["high"] and max(r - l, b - t) > WIDE and not rec["meta"].get("share"):
+            # detail on a sliding scale: a wide box is a search, sent sharper; a tight box stays cheap
+            if WIDE_AS == "high":
+                need.update(high=True, wide=True)
+            else:  # find it in grey, then a tight close-up of what was found shows its colour (28 texts became ~16)
+                need.update(search=True, colour=False, wide=True)
     if not needs and not d.get("answer"):
         d["answer"] = "I can't tell from what I can see."
         d["sure"] = "no"
@@ -293,11 +315,12 @@ def _reply(inq, d):
         for need in d.get("needs") or [d["need"]]:
             l, t, r, b = need["box"]
             box = [round(l * w), round(t * h), max(1, round((r - l) * w)), max(1, round((b - t) * h))]
-            views = views + [{"box": box, "colour": need["colour"], "high": need.get("high", False), "why": need["why"],
+            views = views + [{"box": box, "colour": need["colour"], "high": need.get("high", False), "search": need.get("search", False), "why": need["why"],
                               "object": need.get("object", ""), "asked": time.time()}]
-            how = ", ".join(x for x, on in (("in colour", need["colour"]), ("in high detail", need.get("high"))) if on)
+            how = ", ".join(x for x, on in (("in colour", need["colour"]), ("in high detail", need.get("high")), ("sharp, in grey", need.get("search"))) if on)
             words.append(need["why"] + (", " + how if how else ""))
-            lines.append("ZOOM %s %d %d %d %d%s%s" % (meta["pic"]["id"], *box, " C" if need["colour"] else "", " H" if need.get("high") else ""))
+            lines.append("ZOOM %s %d %d %d %d%s%s" % (meta["pic"]["id"], *box, " C" if need["colour"] else "",
+                                                     " H" if need.get("high") else " S" if need.get("search") else ""))
         store.update(inq, meta={"views": views, "decisions": decisions, "status": "asking"})
         if len(words) == 1:
             return "Not sure yet: I need a closer look at %s. Your kit crops it from your photo and sends it back.\n%s" % (words[0], lines[0])
@@ -371,7 +394,7 @@ def receive(who, parent, box, data):
     z = store.new("zoom", image=Image.open(io.BytesIO(data)), parent=rec["id"], box=box, who=who,
                   meta={"bytes": len(data), "colour": v["colour"]})
     asked, side = v["box"], max(box[2], box[3])
-    small = max(store.image(z).size) < (codes.HIGH if v.get("high") else 128)  # sent at its own size: full resolution
+    small = max(store.image(z).size) < (codes.HIGH if v.get("high") or v.get("search") else 128)  # sent at its own size: full resolution
     v.update(zoom=z, got_box=box, bytes=len(data), got=time.time(), full=small or side > FULL * 1.2 * max(asked[2], asked[3]),
              texts=codes.sms_parts(codes.text(codes.parts("Z", codes.zoom_head(parent, box) + data, parent[0] + "z"))))
     v["sam"] = _outline(store.image(z), v.get("object"), box, rec["meta"]["pic"]["size"])

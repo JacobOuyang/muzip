@@ -33,7 +33,7 @@ struct HomeView: View {
                                     Image(decorative: q.photo.image, scale: 1).resizable().scaledToFill().frame(width: 44, height: 44).clipped().cornerRadius(6)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(q.question).lineLimit(2)
-                                        Text("\(model.channelUsed(q).rawValue) · \(q.textsSent) texts\(q.done ? "" : " · asking")").font(.caption).foregroundStyle(.secondary)
+                                        Text("\(model.channelUsed(q).rawValue) · \(q.textsSent) parts\(q.done ? "" : " · asking")").font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
                             }
@@ -104,26 +104,28 @@ struct AskView: View {
 struct InquiryView: View {
     @EnvironmentObject var model: PhoneModel
     let q: Inquiry
+    @State private var shown: Int?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                PhotoWithBoxes(q: q)
+                PhotoWithBoxes(q: q) { shown = $0 }
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("What Muse saw").font(.caption).foregroundStyle(.secondary)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {
-                                Seen(data: q.sketch, label: "sketch")
+                                Seen(data: q.sketch, label: "sketch").onTapGesture { shown = -1 }
                                 ForEach(Array(q.closeUps.enumerated()), id: \.offset) { i, c in
-                                    Seen(data: c.data, label: "\(i + 1)\(c.colour ? " C" : "")\(c.high ? " H" : "")")
+                                    Seen(data: c.data, label: "\(i + 1)\(c.colour ? " C" : "")\(c.high ? " H" : c.search ? " S" : "")").onTapGesture { shown = i }
                                 }
                             }
                         }
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text("\(q.textsSent) texts").font(.title3.weight(.medium))
+                        Text("\(q.textsSent) parts").font(.title3.weight(.medium))
+                        Text(model.channelUsed(q) == .sms ? "in \(model.texts(q)) texts" : "simulated").font(.caption).foregroundStyle(.secondary)
                         Text("\(ByteCountFormatter.string(fromByteCount: Int64(q.bytesSent), countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: Int64(q.photo.fileBytes), countStyle: .file))")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -140,19 +142,20 @@ struct InquiryView: View {
             .padding()
         }
         .navigationTitle(q.question).navigationBarTitleDisplayMode(.inline)
+        .sheet(item: Binding(get: { shown.map(Shown.init) }, set: { shown = $0?.i })) { s in Enlarged(q: q, i: s.i) }
     }
 
     @ViewBuilder func bubble(_ e: Inquiry.Event) -> some View {
         switch e {
         case .asked(let question, let texts, let bytes):
-            Bubble(text: question, meta: "sketch, \(Photo.side) px grey · \(bytes) bytes · \(texts) texts", mine: true)
+            Bubble(text: question, meta: "sketch, \(Photo.side) px grey · \(bytes) bytes · \(texts) parts", mine: true)
         case .muse(let words):
             Bubble(text: words, meta: "Muse")
         case .closeUps(let cs, let texts):
             Bubble(text: cs.count == 1 ? "Close-up sent automatically" : "\(cs.count) close-ups sent automatically",
-                   meta: cs.map { "\($0.size.0)×\($0.size.1)\($0.colour ? " colour" : " grey")\($0.high ? ", high" : "")" }.joined(separator: " + ") + " · \(texts) texts", mine: true)
+                   meta: cs.map { "\($0.size.0)×\($0.size.1)\($0.colour ? " colour" : " grey")\($0.high ? ", high" : "")" }.joined(separator: " + ") + " · \(texts) parts", mine: true)
         case .answer(let a):
-            Bubble(text: a, meta: "answer · \(q.textsSent) texts in all", answer: true)
+            Bubble(text: a, meta: "answer · \(q.textsSent) parts\(model.channelUsed(q) == .sms ? " in \(model.texts(q)) texts" : "") in all", answer: true)
         case .note(let n):
             Text(n).font(.caption).foregroundStyle(.secondary)
         }
@@ -161,6 +164,7 @@ struct InquiryView: View {
 
 struct PhotoWithBoxes: View {
     let q: Inquiry
+    var tap: (Int) -> Void = { _ in }
     var body: some View {
         let aspect = CGFloat(q.photo.width) / CGFloat(q.photo.height)
         GeometryReader { geo in
@@ -168,15 +172,47 @@ struct PhotoWithBoxes: View {
             ZStack(alignment: .topLeading) {
                 Image(decorative: q.photo.image, scale: 1).resizable().frame(width: geo.size.width, height: geo.size.width / aspect)
                 ForEach(Array(q.closeUps.enumerated()), id: \.offset) { i, c in
-                    Rectangle().strokeBorder(c.colour ? Color.orange : Color.accentColor, lineWidth: 2)
-                        .frame(width: c.crop.width * s, height: c.crop.height * s).offset(x: c.crop.minX * s, y: c.crop.minY * s)
-                    Text("\(i + 1)").font(.caption2.bold()).padding(2).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 3))
-                        .offset(x: c.crop.minX * s + 2, y: c.crop.minY * s + 2)
+                    let r = CGRect(x: c.crop.minX * s, y: c.crop.minY * s, width: max(c.crop.width * s, 6), height: max(c.crop.height * s, 6))
+                    let tint = c.colour ? Color.orange : Color.accentColor
+                    Rectangle().strokeBorder(tint, lineWidth: 2).background(Rectangle().fill(tint.opacity(0.001)))
+                        .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                        .onTapGesture { tap(i) }
+                    // the number outside the box (above it, or below when there is no room), so it covers nothing Muse saw
+                    Text("\(i + 1)").font(.caption2.bold()).foregroundStyle(.white).padding(.horizontal, 4).padding(.vertical, 1)
+                        .background(tint, in: RoundedRectangle(cornerRadius: 3))
+                        .offset(x: min(r.minX, geo.size.width - 20), y: r.minY >= 17 ? r.minY - 16 : min(r.maxY + 2, geo.size.height - 16))
+                        .onTapGesture { tap(i) }
                 }
             }
         }
         .aspectRatio(aspect, contentMode: .fit)
         .cornerRadius(10)
+    }
+}
+
+private struct Shown: Identifiable { let i: Int; var id: Int { i } }
+
+/// A picture as Muse got it, large, without smoothing: the sketch (i = -1) or close-up i.
+struct Enlarged: View {
+    let q: Inquiry
+    let i: Int
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let data = i < 0 ? q.sketch : q.closeUps[i].data
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                if let src = CGImageSourceCreateWithData(data as CFData, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+                    Image(decorative: img, scale: 1).resizable().interpolation(.none).scaledToFit()
+                    Text("\(img.width)×\(img.height) px, \(data.count) bytes" + (i < 0 ? ", grey, the whole photo" : (q.closeUps[i].colour ? ", colour" : ", grey") + (q.closeUps[i].high ? ", high detail" : "")))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle(i < 0 ? "The sketch" : "Close-up \(i + 1)").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
     }
 }
 
