@@ -115,14 +115,16 @@ unchanged one (baseline 29/36), which is within noise on the same questions.
 
 ## Detail on a sliding scale, texts and answer time
 
-![Right against texts, answer time and bytes](tradeoff.png)
+![MuZip gets more right per byte than compressing the photo](charts/1_vs_compression.png)
+
+![Sending sharper close-ups gets more right, but costs more texts](charts/2_settings.png)
 
 A box wider or taller than a quarter of the photo (`closer.WIDE`) is a search. `closer.WIDE_AS` says what it comes back
 as. Each was run on the same 40 dev questions (20 of each kind):
 
 ```bash
 .venv/bin/python evals/bench/run.py --set vstar --limit 40 --workers 8 --wide off      # also high, search
-.venv/bin/python evals/bench/plot.py                                                   # these charts, no model calls
+.venv/bin/python evals/bench/plot.py                                                   # the charts here, no model calls
 ```
 
 | Wide boxes come back | right | median texts | median bytes | rounds | answer time over SMS (est.) |
@@ -145,7 +147,17 @@ as. Each was run on the same 40 dev questions (20 of each kind):
 - **The loop's own eval** on the default loop (these changes, with the retries): 30/36, against 29/36 before; saved
   as the new baseline. With wide boxes at high detail it gave 25/36 (the shelves of labels ran out of texts).
 
-![Answer time per question](times.png)
+![When MuZip finds the thing, it is almost always right](charts/4_why.png)
+
+![An answer takes about 2-3 minutes over SMS](charts/3_time.png)
+
+![Per useful answer, MuZip needs the fewest texts and the least time](charts/5_cost_per_right_answer.png)
+
+**Per useful answer.** Total texts (or time) over the 40 questions divided by the right answers beyond guessing
+(multiple choice: guessing gets 39% here). Dividing by plain right answers made a 4 KB photo, 25% right and worse
+than guessing, look cheapest. MuZip's sharper search needs 529 texts per useful answer and standard 658, against
+1,664 for the best compressed photo (64 KB). The satellite panel assumes each 153-character part takes ~30 s (Apple's
+best case for Messages via satellite) and each round ~36 s more: an estimate, not a measurement.
 
 **How answer time is estimated** (`run.answer_time`). Two real questions through Twilio from the Mac app:
 

@@ -57,7 +57,9 @@ median 90 texts (8.9 KB) and an estimated ~2¼ minutes over SMS; the photo sent 
 whole photo squeezed into WebP at 8-16 KB on 30-35%. Sending wide boxes sharper reaches 68% for about 75% more
 texts ([evals/bench/RESULTS.md](evals/bench/RESULTS.md)).
 
-![Right against texts, answer time and bytes](evals/bench/tradeoff.png)
+![MuZip gets more right per byte than compressing the photo](evals/bench/charts/1_vs_compression.png)
+
+![Sending sharper close-ups gets more right, but costs more texts](evals/bench/charts/2_settings.png)
 
 ## How Meta's models are used
 

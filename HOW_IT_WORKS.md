@@ -394,6 +394,13 @@ ships 42% at a median 9 KB; with 256 px close-ups 64% at 17 KB, and 72% at 22 KB
 69% at 57 KB. When a close-up showed the target 16 px across or more, MuZip was right 80-95% of the time: the misses
 are searches that didn't find it.
 
+`plot.py` draws five plain-language charts from the saved runs (`evals/bench/charts/`, no model calls): MuZip against
+compressing the photo, the wide-box settings, where the time goes over SMS, right answers when the target was seen,
+and what one useful answer costs. A useful answer is a right answer beyond guessing (39% on these multiple-choice
+questions): dividing by plain right answers had made a 4 KB photo, worse than guessing, look cheapest. Per useful
+answer MuZip took 529-658 texts and 9-14 minutes over SMS, the best compressed photo (64 KB) 1,664 texts and 20 minutes;
+over satellite, at ~30 s a text, hours either way.
+
 ## The side-by-side on the web
 
 `demo/static/build.py` copies `/compare` into `docs/compare/` with the saved runs (the comparison's results, every
