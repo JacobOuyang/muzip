@@ -37,8 +37,8 @@ answer is a few pixels, or it's a colour. So the server doesn't guess: it asks t
   every label.
 - **Wide boxes, by setting.** A box wider or taller than a quarter of the photo (`closer.WIDE`) is a search, and
   `closer.WIDE_AS` can send it sharper: **fixed detail** (the default: as asked) or **adaptive detail** (`"high"`:
-  big-area close-ups at high detail, 256 px), which took 40 V\* questions from 55% to 68% right for about 75% more
-  texts and ~30 s more over SMS (a grey variant, `"search"` and the ZOOM's `S`, scored 45%:
+  big-area close-ups at high detail, 256 px), which took 40 V\* questions from 55% to 68% right for about 40% more
+  texts and ~20 s more over SMS (a grey variant, `"search"` and the ZOOM's `S`, scored 45%:
   [evals/bench/RESULTS.md](evals/bench/RESULTS.md)).
 - **The person chooses, per question.** The apps' **Adaptive detail** and **Colour** toggles go with the question on a
   line of their own, `OPTIONS adaptive grey` (`codes.options`; only the words that differ from the defaults). The loop
@@ -412,10 +412,10 @@ are searches that didn't find it.
 
 `plot.py` draws five plain-language charts from the saved runs (`evals/bench/charts/`, no model calls): MuZip against
 compressing the photo, the wide-box settings, where the time goes over SMS, right answers when the target was seen,
-and what one useful answer costs. A useful answer is a right answer beyond guessing (39% on these multiple-choice
-questions): dividing by plain right answers had made a 4 KB photo, worse than guessing, look cheapest. Per useful
-answer MuZip took 529-658 texts and 9-14 minutes over SMS, the best compressed photo (64 KB) 1,664 texts and 20 minutes;
-over satellite, at ~30 s a text, hours either way.
+and the cost per point of accuracy above guessing: cost per question ÷ (% right − 39%, what guessing gets on these
+multiple-choice questions; dividing by plain accuracy had made a 4 KB photo, worse than guessing, look cheapest).
+MuZip took 5.3-6.6 texts and 6-9 s over SMS per point, the best compressed photo (64 KB) 16.6 texts and 12 s; over
+satellite, at ~30 s a text, 3-3.5 minutes per point against 8.
 
 ## The side-by-side on the web
 

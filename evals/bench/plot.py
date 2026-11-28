@@ -86,10 +86,10 @@ def main():
     fig.subplots_adjust(left=0.08, right=0.97, top=0.78, bottom=0.12)
     style(ax, grid="both")
     full_right = 100 * sum(r["score"] for r in full) / n
-    full_kb = statistics.median(r["bytes"] for r in full) / 1000
+    full_kb = statistics.mean(r["bytes"] for r in full) / 1000  # averages everywhere, per question
     ax.axhline(full_right, color=MUTED, linewidth=1.3, linestyle=(0, (4, 3)))
     ax.text(129, full_right - 2, "The full photo: %.0f%% right, but %.0f KB" % (full_right, full_kb), ha="right", va="top", color=INK2, fontsize=10)
-    xs = [statistics.median(r["bytes"] for r in rs) / 1000 for _, rs in webp]
+    xs = [statistics.mean(r["bytes"] for r in rs) / 1000 for _, rs in webp]
     ys = [100 * sum(r["score"] for r in rs) / n for _, rs in webp]
     ax.plot(xs, ys, color=ORANGE, linewidth=2.2, zorder=2)
     ax.scatter(xs, ys, s=60, color=ORANGE, edgecolor=SURFACE, linewidth=2, zorder=3)
@@ -97,13 +97,13 @@ def main():
                 color=INK, fontsize=10.5, va="top")
     for name in ("Fixed detail", "Adaptive detail"):
         rs, _ = runs[name]
-        x, y = statistics.median(r["bytes"] for r in rs) / 1000, right[name]
+        x, y = statistics.mean(r["bytes"] for r in rs) / 1000, right[name]
         ax.scatter(x, y, s=130, color=BLUE, edgecolor=SURFACE, linewidth=2.5, zorder=4)
         ax.annotate("MuZip, %s\n%.0f%% right with %.0f KB" % (name.lower(), y, x), (x, y), xytext=(12, 4 if name == "Fixed detail" else 8),
                     textcoords="offset points", color=INK, fontsize=10.5, va="center")
     ax.set_xlim(0, 130)
     ax.set_ylim(0, 105)
-    ax.set_xlabel("Kilobytes sent for one question", color=INK2)
+    ax.set_xlabel("Kilobytes sent per question (average)", color=INK2)
     ax.set_ylabel("Questions answered right (%)", color=INK2)
     titled(fig, "MuZip gets more right per byte than compressing the photo",
            "%d questions about small things in large photos (V* Bench). MuZip sends a tiny sketch, then only the close-ups the AI\n"
@@ -114,9 +114,9 @@ def main():
     fig, axes = plt.subplots(1, 2, figsize=(10, 5.6), facecolor=SURFACE)
     fig.subplots_adjust(left=0.17, right=0.97, top=0.6, bottom=0.11, wspace=0.12)
     names = list(runs)[::-1]
-    texts = {name: statistics.median(r["texts"] for r in runs[name][0]) for name in names}
+    texts = {name: statistics.mean(r["texts"] for r in runs[name][0]) for name in names}
     for ax, (vals, fmt, label, lim) in zip(axes, [(right, "%.0f%%", "Answered right", 100),
-                                                    (texts, "%.0f", "Text messages per question (median)", 200)]):
+                                                    (texts, "%.0f", "Text messages per question (average)", 200)]):
         style(ax, grid="x")
         ax.barh(range(len(names)), [vals[k] for k in names], color=[runs[k][1] for k in names], height=0.56)
         for i, k in enumerate(names):
@@ -150,12 +150,12 @@ def main():
         ax.text(left + 2, i, "%.1f min" % (left / 60), va="center", color=INK, fontsize=11)
     ax.set_yticks(range(len(names)), names, color=INK, fontsize=11)
     ax.set_xlim(0, 200)
-    ax.set_xlabel("Seconds from asking to the answer, over SMS (average question, estimated)", color=INK2)
+    ax.set_xlabel("Seconds per question, from asking to the answer over SMS (average; estimated)", color=INK2)
     ax.legend(loc="lower left", bbox_to_anchor=(-0.17, 1.03), ncol=4, frameon=False, fontsize=9.5, labelcolor=INK2,
               handlelength=1.2, columnspacing=1.4)
-    titled(fig, "An answer takes about 2-3 minutes over SMS",
-           "Each back-and-forth costs ~10 s of network and Muse time, and each text ~1 s to send. Timings measured on real texts\n"
-           "through Twilio, applied to every question's count of texts and back-and-forths. Fewer texts means a faster answer.")
+    titled(fig, "A question takes about 2-3 minutes over SMS",
+           "Estimated: per-step times measured on 2 real questions over SMS through Twilio (each text ~1 s to send, each back-and-forth\n"
+           "~10 s of network and Muse time), applied to each benchmark question's count of texts and back-and-forths.")
     footnote(fig)
     save(fig, "3_time.png")
 
@@ -180,7 +180,9 @@ def main():
            "searches that never found it, which is why bigger close-ups help.")
     save(fig, "4_why.png")
 
-    # 5. What one right answer costs: texts and minutes per right answer, over cell SMS and over satellite
+    # 5. Cost per point of accuracy above guessing: cost per question / (% right - % guessing gets), in texts, seconds over
+    # cell SMS and minutes over satellite. These are multiple choice, so guessing alone is right 1 time in 2 or 4 (39% of
+    # these 40); dividing by plain accuracy made a 4 KB photo (25% right, worse than guessing) look cheapest.
     from evac import codes
     sms_of = {}
 
@@ -197,24 +199,22 @@ def main():
     rows5 = [("MuZip, " + k.lower(), runs[k][1], runs[k][0]) for k in runs]
     rows5 += [("Photo as WebP, %d KB" % (b // 1000), ORANGE, [photo_counts(r) for r in rs]) for b, rs in webp]
     rows5.append(("Full photo, %.0f KB" % full_kb, MUTED, [photo_counts(r) for r in full]))
-    # Right answers beyond guessing: these are multiple choice, and a guess is right 1 time in 2 or 4 (39% of these 40),
-    # so dividing by plain right answers made a 4 KB photo (25% right, worse than guessing) look cheapest.
     items = {it["id"]: it for it in run.load("vstar")}
-    chance = sum(1 / len(items[i[:-5]]["options"]) for i in ids)
+    guess = 100 * sum(1 / len(items[i[:-5]]["options"]) for i in ids) / n  # % right by guessing
     cost = []
     for label, colour, rs in rows5:
-        ok = sum(r["score"] for r in rs) - chance
-        if ok < 1:
-            cost.append((label, colour, None, None, None, 100 * sum(r["score"] for r in rs) / len(rs)))
+        acc = 100 * sum(r["score"] for r in rs) / len(rs)
+        above = acc - guess
+        per_q = (statistics.mean(r["texts"] for r in rs), statistics.mean(map(run.answer_time, rs)), statistics.mean(map(satellite, rs)) / 60)
+        if above < 100 / n:  # not even one question better than guessing
+            cost.append((label, colour, None, None, None, acc, per_q))
             continue
-        cost.append((label, colour, sum(r["texts"] for r in rs) / ok, sum(run.answer_time(r) for r in rs) / ok / 60,
-                     sum(satellite(r) for r in rs) / ok / 3600, 100 * sum(r["score"] for r in rs) / len(rs)))
+        cost.append((label, colour, per_q[0] / above, per_q[1] / above, per_q[2] / above, acc, per_q))
     cost.sort(key=lambda c: -(c[2] if c[2] is not None else -1))
-    fig, axes = plt.subplots(1, 3, figsize=(12, 6), facecolor=SURFACE, sharey=True)
-    fig.subplots_adjust(left=0.235, right=0.97, top=0.77, bottom=0.12, wspace=0.18)
-    panels = [(2, "Texts per useful answer", "%.0f"), (3, "Minutes per useful answer,\ncell SMS (from measured timings)", "%.0f min"),
-              (4, "Hours per useful answer,\nsatellite (~30 s a text, best case)", "%.1f h")]
-    full_row = next(i for i, c in enumerate(cost) if c[0].startswith("Full photo"))
+    fig, axes = plt.subplots(1, 3, figsize=(12, 6.8), facecolor=SURFACE, sharey=True)
+    fig.subplots_adjust(left=0.235, right=0.97, top=0.68, bottom=0.1, wspace=0.18)
+    panels = [(2, "Texts per point", "%.1f"), (3, "Seconds per point, cell SMS\n(estimated from 2 real SMS runs)", "%.0f s"),
+              (4, "Minutes per point, satellite\n(assumed ~30 s a text, best case)", "%.1f min")]
     for ax, (col, title, fmt) in zip(axes, panels):
         style(ax, grid="x")
         cap = 1.25 * max(c[col] for c in cost if c[col] is not None and not c[0].startswith("Full photo"))
@@ -225,18 +225,22 @@ def main():
                 continue
             ax.barh(i, min(v, cap), color=c[1], height=0.6)
             off = v > cap
-            ax.text(min(v, cap) + cap * 0.02 if not off else cap * 0.98, i, ("%s >" if off else "%s") % ((fmt % v).replace(",", "")),
+            ax.text(min(v, cap) + cap * 0.02 if not off else cap * 0.98, i, ("%s >" if off else "%s") % (fmt % v),
                     va="center", ha="right" if off else "left", color=SURFACE if off else INK, fontsize=9.5, weight="bold" if off else None)
         ax.set_xlim(0, cap * 1.18)
         ax.set_title(title, loc="left", color=INK, fontsize=11, pad=8)
     axes[0].set_yticks(range(len(cost)), ["%s  (%.0f%% right)" % (c[0], c[5]) for c in cost], color=INK, fontsize=10)
-    titled(fig, "Per useful answer, MuZip needs the fewest texts and the least time",
-           "A useful answer is a right answer beyond what guessing gets (these are multiple choice: guessing gets %.0f%%). Total texts or\n"
-           "time over all %d questions, divided by the useful answers. Photos are counted as sent as MuZip's text codes. Shorter is better." % (100 * chance / n, n))
+    fx = next(c for c in cost if c[0] == "MuZip, fixed detail")
+    titled(fig, "Cost per point of accuracy above guessing: MuZip is cheapest",
+           "Cost per point = cost per question / (%% right - %.0f%%), where %.0f%% is what guessing gets on these multiple-choice questions.\n"
+           "Example: fixed detail takes %.0f texts a question and is right %.0f%%, %.0f points above guessing: %.0f / %.0f = %.1f texts per point.\n"
+           "Lower is better. The two MuZip bars differ by less than the noise (one more right answer moves fixed detail's by ~13%%);\n"
+           "the gap to the compressed photos is real. Photos are counted as if sent as MuZip's text codes."
+           % (guess, guess, fx[6][0], fx[5], fx[5] - guess, fx[6][0], fx[5] - guess, fx[2]))
     footnote(fig)
-    save(fig, "5_cost_per_right_answer.png")
+    save(fig, "5_cost_per_accuracy.png")
     for c in cost:
-        print("%-28s right %3.0f%%  per right beyond guessing: texts %s  cell min %s  satellite h %s" % (
+        print("%-28s right %3.0f%%  per point above guessing: texts %s  cell s %s  satellite min %s" % (
             c[0], c[5], *("-" if v is None else "%.1f" % v for v in c[2:5])))
     for k in runs:
         print("%-15s right %3.0f%%  texts %4.0f" % (k, right[k], texts[k]))
