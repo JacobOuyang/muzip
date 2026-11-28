@@ -54,8 +54,16 @@ question costs only what is new.
 
 **On a public benchmark** (V* Bench: small things in ~2,250 px photos), MuZip is right on 55% of 40 questions with a
 median 90 texts (8.9 KB) and an estimated ~2¼ minutes over SMS; the photo sent whole is right on 98% at 842 KB, and the
-whole photo squeezed into WebP at 8-16 KB on 30-35%. Sending wide boxes sharper reaches 68% for about 75% more
-texts ([evals/bench/RESULTS.md](evals/bench/RESULTS.md)).
+whole photo squeezed into WebP at 8-16 KB on 30-35%. **Adaptive detail** reaches 68% for about 75% more texts
+([evals/bench/RESULTS.md](evals/bench/RESULTS.md)).
+
+The charts compare three ways of sending close-ups. While Muse searches, it often asks for a close-up of a big area
+(more than a quarter of the photo), where the thing it's looking for is still tiny:
+- **Fixed detail** (what ships): every close-up is 128 pixels across, unless Muse asks for more detail itself.
+- **Adaptive detail:** a close-up of a big area is sent 256 pixels across instead, so small things in it show twice as
+  big and are easier to find. That close-up costs about three to five times the texts.
+- **Adaptive detail, grey:** the same 256 pixels, but in grey and at lower quality, to save texts. It scored worst: most of these
+  questions ask about a colour, so Muse had to look again in colour.
 
 ![MuZip gets more right per byte than compressing the photo](evals/bench/charts/1_vs_compression.png)
 
