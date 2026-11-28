@@ -133,19 +133,21 @@ Each was run on the same 40 dev questions (20 of each kind):
 .venv/bin/python evals/bench/plot.py                                                   # the charts here, no model calls
 ```
 
-| Wide boxes come back | right | median texts | median bytes | rounds | answer time over SMS (est.) |
+Averages per question, as in the charts:
+
+| Wide boxes come back | right | texts | bytes | rounds | answer time over SMS (est.) |
 | --- | --- | --- | --- | --- | --- |
-| **Fixed detail:** as asked, 128 px (the default) | 55% | 90 | 8.9 KB | 5 | ~137 s |
-| Adaptive detail: high detail (`H`, colour if asked) | 68% | 159 | 15.8 KB | 4 | ~169 s |
-| Adaptive detail, grey (`S`: 256 px, quality 5) | 45% | 147 | 14.5 KB | 5 | ~174 s |
-| *(earlier sweep)* always 256 px | 70% | 166 | 16.5 KB | | |
-| *(earlier sweep)* 128 px, 16 looks | 62% | 102 | 10.1 KB | | |
-| photo sent whole | 98% | | 842 KB | 1 | |
+| **Fixed detail:** as asked, 128 px (the default) | 55% | 107 | 10.5 KB | 4.8 | ~139 s (2.3 min) |
+| Adaptive detail: high detail (`H`, colour if asked) | 68% | 152 | 15.1 KB | 3.9 | ~159 s (2.6 min) |
+| Adaptive detail, grey (`S`: 256 px, quality 5) | 45% | 132 | 13.1 KB | 4.9 | ~158 s (2.6 min) |
+| *(earlier sweep)* always 256 px | 70% | 212 | 21.1 KB | | |
+| *(earlier sweep)* 128 px, 16 looks | 62% | 129 | 12.7 KB | | |
+| photo sent whole | 98% | | 863 KB | 1 | |
 
 - **Adaptive detail is the accuracy setting:** +13 points (55% → 68%; 52% → 72% in an earlier run of it),
-  for about 75% more texts and about 30 s more per question. It is an option, not the default, since texts and time
+  for about 40% more texts (107 → 152 on average) and about 20 s more per question. It is an option, not the default, since texts and time
   count.
-- **The grey variant of adaptive detail didn't work:** 45%. It saved few texts (147 against 159): V* questions mostly ask for a
+- **The grey variant of adaptive detail didn't work:** 45%. It saved few texts (132 against 152): V* questions mostly ask for a
   colour, so a target found in grey had to be looked at again in colour. The idea (find in grey, then read in colour)
   costs a round, and a round costs more time than the texts it saves.
 - **Time is mostly texts:** at ~2.1 s a text (sending, plus the chance of a loss) the texts are about half of the
@@ -157,12 +159,25 @@ Each was run on the same 40 dev questions (20 of each kind):
 
 ![An answer takes about 2-3 minutes over SMS](charts/3_time.png)
 
-![Per useful answer, MuZip needs the fewest texts and the least time](charts/5_cost_per_right_answer.png)
+![Cost per point of accuracy above guessing: MuZip is cheapest](charts/5_cost_per_accuracy.png)
 
-**Per useful answer.** Total texts (or time) over the 40 questions divided by the right answers beyond guessing
-(multiple choice: guessing gets 39% here). Dividing by plain right answers made a 4 KB photo, 25% right and worse
-than guessing, look cheapest. MuZip's adaptive detail needs 529 texts per useful answer and fixed detail 658, against
-1,664 for the best compressed photo (64 KB). The satellite panel assumes each 153-character part takes ~30 s (Apple's
+**Conclusions.** MuZip is for when sending the photo isn't an option. Over plain SMS, or any link where every text
+counts, it answers questions about small details far more often than the same photo squeezed into the same number of
+bytes, which mostly does no better than guessing. It isn't a substitute for the real photo: with a data connection,
+send the full image, which is right almost every time. When MuZip misses, it's usually because its close-ups never
+found the thing being asked about, not because it misread something it saw, so better searching is where its accuracy
+will come from. Of its two settings, fixed detail is the sensible default when texts and waiting time matter. Adaptive
+detail gets noticeably more questions right for more texts and a slightly longer wait, so turn it on when being right
+matters more than cost. Per point of accuracy the two cost about the same. Over cell SMS a question takes a couple of
+minutes. Over a satellite link today's MuZip would take on the order of an hour, which is too slow for an emergency
+until it gets a leaner mode.
+
+**Cost per accuracy point.** Cost per question / (% right − 39%), where 39% is what guessing gets on these
+multiple-choice questions; dividing by plain accuracy made a 4 KB photo, 25% right and worse than guessing, look
+cheapest. Fixed detail: 107 texts / (55 − 39) = 6.6 texts per point; adaptive detail 5.3; the best compressed photo
+(64 KB) 16.6; the full photo 149. Over cell SMS: 8.6 and 5.5 s per point against 12 s; over satellite 3.5 and 2.7 min
+against 8.3. The two MuZip settings differ by less than the noise (one more right answer moves fixed detail's by
+~13%). The satellite panel assumes each 153-character part takes ~30 s (Apple's
 best case for Messages via satellite) and each round ~36 s more: an estimate, not a measurement.
 
 **How answer time is estimated** (`run.answer_time`). Two real questions through Twilio from the Mac app:

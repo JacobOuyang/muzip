@@ -46,7 +46,7 @@ image the box is drawn on: 1 = the photo, 2… = close-ups; `in_photo` converts 
 round trip); a decision keeps the first as `need` and all as `needs`. `_snap`: for a small box (narrower than `SNAP`
 40% of the close-up it is drawn on) with a named `object`, SAM 3.1 runs on that close-up and the box moves onto the
 outline nearest Muse's, plus `SNAP_MARGIN` 30% (Muse's own boxes on the lights were 25-40 photo px off). A box wider or taller than `WIDE`
-(a quarter of the photo) is a search; `WIDE_AS` "" (default: as asked), "high" (V*: 55% → 68%, ~75% more texts) or
+(a quarter of the photo) is a search; `WIDE_AS` "" (default: as asked), "high" (V*: 55% → 68%, ~40% more texts) or
 "search" (`S`, 45%); per question the phone's `OPTIONS adaptive grey` line (`codes.options`, the apps' toggles) sets
 `meta.options` {detail, colour} (`wide_as(rec)`, `colour_ok(rec)`). `evals/bench/run.py --wide` and `plot.py`; it records rounds and texts and estimates SMS answer time. Up to two notes per decision re-ask Muse: `repeated` refuses a
 box overlapping a view it has (IoU ≥ `SAME` 0.6) at no more detail, and an unsure answer while looks remain is sent back

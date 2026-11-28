@@ -48,7 +48,7 @@ WIDE = 0.25     # a box wider or taller than this share of the photo is a search
                 # shows ~12 px on a 128 px close-up of a third of the photo, ~24 px at 256, and answers were right
                 # 80-95% when it showed 16 px or more, 7-33% when not (evals/bench/RESULTS.md)
 WIDE_AS = ""    # what a wide box comes back as: "" (as asked: 128 px, ~5 texts grey / ~9 colour), "high" (high detail, in
-                # colour if asked: ~28; V*: 55% -> 68% right, ~75% more texts, ~25% longer) or "search" (256 px grey at
+                # colour if asked: ~28; V*: 55% -> 68% right, ~40% more texts, ~15% longer) or "search" (256 px grey at
                 # normal quality, the ZOOM's S, ~16: 45%, colour questions had to look again). evals/bench/RESULTS.md
 
 ASK = """Someone texted you a question about a photo. Their phone has the full photo, but over text you only get small

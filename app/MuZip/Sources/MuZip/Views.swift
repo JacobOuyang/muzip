@@ -118,7 +118,7 @@ struct NewQuestionView: View {
             }
             HStack(spacing: 18) {
                 Toggle("Adaptive detail", isOn: $model.adaptive)
-                    .help("Close-ups of big areas are sent at 256 px instead of 128, so small things are easier to find. On a benchmark: 68% right instead of 55%, for about 75% more texts.")
+                    .help("Close-ups of big areas are sent at 256 px instead of 128, so small things are easier to find. On a benchmark: 68% right instead of 55%, for about 40% more texts.")
                 Toggle("Colour", isOn: $model.colour)
                     .help("Off: every close-up is grey, which takes fewer texts. Leave it on when the question is about a colour.")
                 Spacer()
