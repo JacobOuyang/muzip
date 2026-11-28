@@ -60,14 +60,23 @@ whole photo squeezed into WebP at 8-16 KB on 30-35%. **Adaptive detail** reaches
 The charts compare three ways of sending close-ups. While Muse searches, it often asks for a close-up of a big area
 (more than a quarter of the photo), where the thing it's looking for is still tiny:
 - **Fixed detail** (what ships): every close-up is 128 pixels across, unless Muse asks for more detail itself.
+  55% right, a median 90 texts.
 - **Adaptive detail:** a close-up of a big area is sent 256 pixels across instead, so small things in it show twice as
-  big and are easier to find. That close-up costs about three to five times the texts.
-- **Adaptive detail, grey:** the same 256 pixels, but in grey and at lower quality, to save texts. It scored worst: most of these
-  questions ask about a colour, so Muse had to look again in colour.
+  big and are easier to find. **It scores best: 68% right**, for a median 159 texts (that close-up costs three to five
+  times the texts), and per useful answer it needs the fewest texts and the least time of anything measured.
+- **Adaptive detail, grey:** a cheaper variant, the same 256 pixels but in grey at lower quality. This grey variant
+  scored worst of the three (45%): most of these questions ask about a colour, so Muse had to look again in colour.
+
+Fixed detail still ships because each question takes fewer texts and less time; adaptive detail is one setting away
+(`closer.WIDE_AS = "high"`) when being right matters more.
 
 ![MuZip gets more right per byte than compressing the photo](evals/bench/charts/1_vs_compression.png)
 
 ![Sending sharper close-ups gets more right, but costs more texts](evals/bench/charts/2_settings.png)
+
+![An answer takes about 2-3 minutes over SMS](evals/bench/charts/3_time.png)
+
+![Per useful answer, MuZip needs the fewest texts and the least time](evals/bench/charts/5_cost_per_right_answer.png)
 
 ## How Meta's models are used
 

@@ -145,7 +145,7 @@ Each was run on the same 40 dev questions (20 of each kind):
 - **Adaptive detail is the accuracy setting:** +13 points (55% → 68%; 52% → 72% in an earlier run of it),
   for about 75% more texts and about 30 s more per question. It is an option, not the default, since texts and time
   count.
-- **Adaptive detail in grey didn't work:** 45%. They saved few texts (147 against 159): V* questions mostly ask for a
+- **The grey variant of adaptive detail didn't work:** 45%. It saved few texts (147 against 159): V* questions mostly ask for a
   colour, so a target found in grey had to be looked at again in colour. The idea (find in grey, then read in colour)
   costs a round, and a round costs more time than the texts it saves.
 - **Time is mostly texts:** at ~2.1 s a text (sending, plus the chance of a loss) the texts are about half of the
