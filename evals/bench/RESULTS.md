@@ -161,17 +161,6 @@ Averages per question, as in the charts:
 
 ![Cost per point of accuracy above guessing: MuZip is cheapest](charts/5_cost_per_accuracy.png)
 
-**Conclusions.** MuZip is for when sending the photo isn't an option. Over plain SMS, or any link where every text
-counts, it answers questions about small details far more often than the same photo squeezed into the same number of
-bytes, which mostly does no better than guessing. It isn't a substitute for the real photo: with a data connection,
-send the full image, which is right almost every time. When MuZip misses, it's usually because its close-ups never
-found the thing being asked about, not because it misread something it saw, so better searching is where its accuracy
-will come from. Of its two settings, fixed detail is the sensible default when texts and waiting time matter. Adaptive
-detail gets noticeably more questions right for more texts and a slightly longer wait, so turn it on when being right
-matters more than cost. Per point of accuracy the two cost about the same. Over cell SMS a question takes a couple of
-minutes. Over a satellite link today's MuZip would take on the order of an hour, which is too slow for an emergency
-until it gets a leaner mode.
-
 **Cost per accuracy point.** Cost per question / (% right − 39%), where 39% is what guessing gets on these
 multiple-choice questions; dividing by plain accuracy made a 4 KB photo, 25% right and worse than guessing, look
 cheapest. Fixed detail: 107 texts / (55 − 39) = 6.6 texts per point; adaptive detail 5.3; the best compressed photo
@@ -217,3 +206,16 @@ tries, backing off), and `run.py` records each question's failed calls in `error
 3. **Stop answering "can't tell" on two-option questions** when the target was seen. Look first at the left/right
    misses with `steps.py` to tell search misses from abstentions.
 4. Run **test** only once these settle, at two or three points on the curve.
+
+## Conclusions
+
+MuZip is for when sending the photo isn't an option. Over plain SMS, or any link where every text
+counts, it answers questions about small details far more often than the same photo squeezed into the same number of
+bytes, which mostly does no better than guessing. It isn't a substitute for the real photo: with a data connection,
+send the full image, which is right almost every time. When MuZip misses, it's usually because its close-ups never
+found the thing being asked about, not because it misread something it saw, so better searching is where its accuracy
+will come from. Of its two settings, fixed detail is the sensible default when texts and waiting time matter. Adaptive
+detail gets noticeably more questions right for more texts and a slightly longer wait, so turn it on when being right
+matters more than cost. Per point of accuracy the two cost about the same. Over cell SMS a question takes a couple of
+minutes. Over a satellite link today's MuZip would take on the order of an hour, which is too slow for an emergency
+until it gets a leaner mode.
