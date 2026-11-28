@@ -55,17 +55,17 @@ question costs only what is new.
 ## Results
 
 On a public benchmark (V* Bench: small things in ~2,250 px photos), MuZip is right on 55% of 40 questions with
-an average of 107 texts (11 KB) and an estimated 2.3 minutes over SMS per question; the photo sent whole is right on 98%
+an average of 107 texts (11 KB) and an estimated 1.6 minutes over SMS per question; the photo sent whole is right on 98%
 at 863 KB, and the whole photo squeezed into WebP at 8-16 KB on 30-35%. **Adaptive detail** reaches 68% for about 40%
-more texts (152 on average) and 2.6 minutes
+more texts (152 on average) and 1.7 minutes
 ([evals/bench/RESULTS.md](evals/bench/RESULTS.md)).
 
 The charts compare two ways of sending close-ups. While Muse searches, it often asks for a close-up of a big area
 (more than a quarter of the photo), where the thing it's looking for is still tiny:
 - **Fixed detail** (the default): every close-up is 128 pixels across, unless Muse asks for more detail itself.
-  55% right, 107 texts and 2.3 minutes per question on average.
+  55% right, 107 texts and 1.6 minutes per question on average.
 - **Adaptive detail:** a close-up of a big area is sent 256 pixels across instead, so small things in it show twice as
-  big and are easier to find. **It scores best: 68% right**, for 152 texts and 2.6 minutes per question on average
+  big and are easier to find. **It scores best: 68% right**, for 152 texts and 1.7 minutes per question on average
   (that close-up costs three to five times the texts). Per point of accuracy above guessing (cost per question ÷ (% right −
   39%), the last chart) it comes out cheapest of everything measured, though within noise of fixed detail.
 
@@ -77,7 +77,7 @@ reading a label more than naming a colour). The app sends the choice with the qu
 
 ![Sending sharper close-ups gets more right, but costs more texts](evals/bench/charts/2_settings.png)
 
-![An answer takes about 2-3 minutes over SMS](evals/bench/charts/3_time.png)
+![A question takes under 2 minutes over SMS](evals/bench/charts/3_time.png)
 
 ![Cost per point of accuracy above guessing: MuZip is cheapest](evals/bench/charts/5_cost_per_accuracy.png)
 
@@ -92,7 +92,7 @@ send the full image, which is right almost every time. When MuZip misses, it's u
 found the thing being asked about, not because it misread something it saw, so better searching is where its accuracy
 will come from. Of its two settings, fixed detail is the sensible default when texts and waiting time matter. Adaptive
 detail gets noticeably more questions right for more texts and a slightly longer wait, so turn it on when being right
-matters more than cost. Per point of accuracy the two cost about the same. Over cell SMS a question takes a couple of
+matters more than cost. Per point of accuracy the two cost about the same. Over cell SMS a question takes under two
 minutes. Over a satellite link today's MuZip would take on the order of an hour, which is too slow for an emergency
 until it gets a leaner mode.
 
