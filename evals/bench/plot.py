@@ -1,15 +1,14 @@
-"""Plots MuZip's trade-off on the V* questions that every setting has run: share right against texts, estimated
-answer time over SMS, and bytes, next to WebP and the photo sent whole. Reads the kept results (run.py), makes no
-model calls. Needs matplotlib (a dev tool, not in requirements.txt: .venv/bin/pip install matplotlib).
+"""Charts of MuZip on V* Bench for someone who has never seen it: one question per chart, the answer in its title.
+Reads the kept results of the 40-question runs (run.py --limit 40 --wide off|high|search); makes no model calls.
+Needs matplotlib (a dev tool, not in requirements.txt: .venv/bin/pip install matplotlib).
 
-    .venv/bin/python evals/bench/plot.py            # -> evals/bench/tradeoff.png, evals/bench/times.png
+    .venv/bin/python evals/bench/plot.py      # -> evals/bench/charts/*.png
 """
 import glob
 import json
 import os
 import statistics
 import sys
-import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -21,17 +20,16 @@ import matplotlib  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
+OUT = os.path.join(HERE, "charts")
 VSTAR = os.path.join(run.OUT, "vstar")
+LOOP = "5811a5907a"  # the loop the three settings were run on; --loop <hash> for another
 INK, INK2, MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#8a8984", "#e4e3df", "#fcfcfb"
-BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
-NEW = [("-woff", "boxes as asked (shipped)"), ("-whigh", "wide boxes at high detail"), ("-wsearch", "wide boxes as grey search views")]
-LOOP = "5811a5907a"  # the loop the three were run on (run.py --limit 40 --wide off|high|search); --loop <hash> for another
-OLD = [("-s192-h384-v8-b360", "always 192 px"), ("-s256-h512-v8-b640", "always 256 px"),
-       ("-s256-h512-v16-b1600", "always 256 px, 16 looks"), ("-s128-h256-v16-b480", "128 px, 16 looks")]
-# label offsets (points), placed by eye so nothing overlaps
-NEW_AT = {"boxes as asked (shipped)": (9, -11), "wide boxes at high detail": (-9, 11), "wide boxes as grey search views": (9, 0)}
-OLD_AT = {"always 192 px": (8, -2), "always 256 px": (8, 7), "always 256 px, 16 looks": (8, -9), "128 px, 16 looks": (-8, 6)}
-OLD_LOOP = "18538b7d14"  # the sweep's loop (evals/bench/RESULTS.md)
+BLUE, ORANGE, AQUA, YELLOW = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
+SETTINGS = [("-woff", "Standard", BLUE), ("-whigh", "Sharper search", AQUA), ("-wsearch", "Grey search", YELLOW)]
+SAT_PER_PART = 30.0  # seconds a satellite text takes at best (Apple: ~30 s with a clear view of the sky)
+EXPLAIN = {"Standard": "close-ups as Muse asks (what ships)",
+           "Sharper search": "wide close-ups sent at twice the size",
+           "Grey search": "wide close-ups bigger but in grey"}
 
 
 def rows(tag, ids):
@@ -40,93 +38,198 @@ def rows(tag, ids):
     return out if len(out) == len(ids) else None
 
 
-def point(rs):
-    t = [run.answer_time(r) for r in rs]
-    return {"right": 100 * sum(r["score"] for r in rs) / len(rs), "texts": statistics.median(r.get("texts", 0) for r in rs),
-            "kb": statistics.median(r.get("bytes", 0) for r in rs) / 1000,
-            "time": statistics.median(t) if all(t) else None, "times": t if all(t) else None}
+def style(ax, grid="y"):
+    ax.set_facecolor(SURFACE)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(MUTED)
+    ax.tick_params(colors=INK2)
+    if grid:
+        ax.grid(True, axis=grid, color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+
+
+def titled(fig, title, subtitle):
+    fig.text(0.012, 0.975, title, ha="left", va="top", fontsize=15, color=INK, weight="bold")
+    fig.text(0.012, 0.905, subtitle, ha="left", va="top", fontsize=10.5, color=INK2, linespacing=1.4)
+
+
+def save(fig, name):
+    os.makedirs(OUT, exist_ok=True)
+    fig.savefig(os.path.join(OUT, name), dpi=150, facecolor=SURFACE)
+    plt.close(fig)
 
 
 def main():
-    tag = sys.argv[sys.argv.index("--loop") + 1] if "--loop" in sys.argv else LOOP
-    ids = sorted(os.path.basename(f) for f in glob.glob(os.path.join(VSTAR, "muzip", tag + NEW[0][0], "*.json")))
+    loop = ARGS[ARGS.index("--loop") + 1] if "--loop" in ARGS else LOOP
+    ids = sorted(os.path.basename(f) for f in glob.glob(os.path.join(VSTAR, "muzip", loop + SETTINGS[0][0], "*.json")))
     if not ids:
-        sys.exit("no results for loop %s: run run.py --limit 40 first" % tag)
-    new = [(label, point(rows("muzip/" + tag + suffix, ids))) for suffix, label in NEW if rows("muzip/" + tag + suffix, ids)]
-    old = [(label, point(rows("muzip/" + OLD_LOOP + suffix, ids))) for suffix, label in OLD if rows("muzip/" + OLD_LOOP + suffix, ids)]
-    webp = [(b, point(rows("webp@%d/v1" % b, ids))) for b in (4000, 8000, 16000, 32000, 64000, 128000) if rows("webp@%d/v1" % b, ids)]
-    full = point(rows("full/v1", ids))
+        sys.exit("no results for loop %s: run run.py --limit 40 --wide off first" % loop)
+    n = len(ids)
+    runs = {name: (rows("muzip/" + loop + suffix, ids), colour) for suffix, name, colour in SETTINGS if rows("muzip/" + loop + suffix, ids)}
+    right = {name: 100 * sum(r["score"] for r in rs) / n for name, (rs, _) in runs.items()}
+    full = rows("full/v1", ids)
+    webp = [(b, rows("webp@%d/v1" % b, ids)) for b in (4000, 8000, 16000, 32000, 64000, 128000)]
+    webp = [(b, rs) for b, rs in webp if rs]
+    plt.rcParams.update({"font.family": "Helvetica", "font.size": 11})
 
-    plt.rcParams.update({"font.family": "Helvetica", "font.size": 11, "axes.edgecolor": MUTED, "axes.labelcolor": INK2,
-                         "xtick.color": INK2, "ytick.color": INK2, "axes.spines.top": False, "axes.spines.right": False})
-    fig, axes = plt.subplots(1, 3, figsize=(15, 5.2), sharey=True, facecolor=SURFACE)
-    panels = [("texts", "Texts per question (SMS parts, median)", False),
-              ("time", "Estimated answer time over SMS (s, median)", False),
-              ("kb", "Bytes sent (KB, median, log scale)", True)]
-    for ax, (key, xlabel, log) in zip(axes, panels):
-        ax.set_facecolor(SURFACE)
-        ax.grid(True, color=GRID, linewidth=0.8)
-        ax.set_axisbelow(True)
-        ax.axhline(full["right"], color=MUTED, linewidth=1.2, linestyle=(0, (4, 3)))
-        ax.text(0.01, full["right"] - 1.2, "photo sent whole: %.0f%% (%.0f KB)" % (full["right"], full["kb"]),
-                transform=ax.get_yaxis_transform(), va="top", color=INK2, fontsize=9.5)
-        for label, p in old:
-            if p[key] is not None:
-                ax.scatter(p[key], p["right"], s=55, color=MUTED, edgecolor=SURFACE, linewidth=2, zorder=3)
-                if key == "texts":  # named once; the same points sit in the bytes panel
-                    ax.annotate(label, (p[key], p["right"]), xytext=OLD_AT[label], textcoords="offset points", color=INK2,
-                                fontsize=8.5, ha="left" if OLD_AT[label][0] > 0 else "right")
-        if key == "kb" and webp:
-            ax.plot([p["kb"] for _, p in webp], [p["right"] for _, p in webp], color=ORANGE, linewidth=2, zorder=2)
-            ax.scatter([p["kb"] for _, p in webp], [p["right"] for _, p in webp], s=55, color=ORANGE, edgecolor=SURFACE, linewidth=2, zorder=3)
-            ax.annotate("whole photo in WebP", (webp[-1][1]["kb"], webp[-1][1]["right"]), xytext=(-8, 9), ha="right",
-                        textcoords="offset points", color=INK2, fontsize=9)
-        for label, p in new:
-            if p[key] is not None:
-                ax.scatter(p[key], p["right"], s=90, color=BLUE, edgecolor=SURFACE, linewidth=2, zorder=4)
-                ax.annotate(label, (p[key], p["right"]), xytext=NEW_AT[label], textcoords="offset points", color=INK,
-                            fontsize=9.5, ha="left" if NEW_AT[label][0] > 0 else "right", va="center")
-        ax.set_xlabel(xlabel)
-        if log:
-            ax.set_xscale("log")
-            ax.set_xlim(2, 200)
-            ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: "%g" % v))
-        else:
-            ax.set_xlim(left=0, right=ax.get_xlim()[1] * 1.35)
-    axes[0].set_ylabel("Right on %d V* questions (%%)" % len(ids))
-    axes[0].set_ylim(0, 105)
-    handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=9, color=c, markeredgecolor=SURFACE) for c in (BLUE, MUTED, ORANGE)]
-    fig.tight_layout(rect=(0, 0, 1, 0.86))
-    fig.text(0.01, 0.97, "MuZip on V*: right answers against texts, time and bytes", ha="left", va="top", color=INK, fontsize=14)
-    fig.legend(handles, ["MuZip, this loop (answer time estimated)", "MuZip, earlier sweep (no time recorded)", "WebP"],
-               loc="upper left", bbox_to_anchor=(0.005, 0.925), ncol=3, frameon=False, fontsize=10, labelcolor=INK2)
-    fig.savefig(os.path.join(HERE, "tradeoff.png"), dpi=150, bbox_inches="tight", facecolor=SURFACE)
+    # 1. Against ordinary compression
+    fig, ax = plt.subplots(figsize=(10, 5.6), facecolor=SURFACE)
+    fig.subplots_adjust(left=0.08, right=0.97, top=0.78, bottom=0.12)
+    style(ax, grid="both")
+    full_right = 100 * sum(r["score"] for r in full) / n
+    full_kb = statistics.median(r["bytes"] for r in full) / 1000
+    ax.axhline(full_right, color=MUTED, linewidth=1.3, linestyle=(0, (4, 3)))
+    ax.text(129, full_right - 2, "The full photo: %.0f%% right, but %.0f KB" % (full_right, full_kb), ha="right", va="top", color=INK2, fontsize=10)
+    xs = [statistics.median(r["bytes"] for r in rs) / 1000 for _, rs in webp]
+    ys = [100 * sum(r["score"] for r in rs) / n for _, rs in webp]
+    ax.plot(xs, ys, color=ORANGE, linewidth=2.2, zorder=2)
+    ax.scatter(xs, ys, s=60, color=ORANGE, edgecolor=SURFACE, linewidth=2, zorder=3)
+    ax.annotate("The whole photo, compressed smaller (WebP)", (xs[2], ys[2]), xytext=(10, -6), textcoords="offset points",
+                color=INK, fontsize=10.5, va="top")
+    for name in ("Standard", "Sharper search"):
+        rs, _ = runs[name]
+        x, y = statistics.median(r["bytes"] for r in rs) / 1000, right[name]
+        ax.scatter(x, y, s=130, color=BLUE, edgecolor=SURFACE, linewidth=2.5, zorder=4)
+        ax.annotate("MuZip, %s\n%.0f%% right with %.0f KB" % (name.lower(), y, x), (x, y), xytext=(12, 4 if name == "Standard" else 8),
+                    textcoords="offset points", color=INK, fontsize=10.5, va="center")
+    ax.set_xlim(0, 130)
+    ax.set_ylim(0, 105)
+    ax.set_xlabel("Kilobytes sent for one question", color=INK2)
+    ax.set_ylabel("Questions answered right (%)", color=INK2)
+    titled(fig, "MuZip gets more right per byte than compressing the photo",
+           "%d questions about small things in large photos (V* Bench). MuZip sends a tiny sketch, then only the close-ups the AI\n"
+           "asks for; compressing sends the whole photo at lower quality. The same AI (Muse Spark) answers every time." % n)
+    save(fig, "1_vs_compression.png")
 
-    # Every question's estimated answer time, per setting of this loop
-    fig, ax = plt.subplots(figsize=(9, 3.6), facecolor=SURFACE)
-    ax.set_facecolor(SURFACE)
-    ax.grid(True, axis="x", color=GRID, linewidth=0.8)
-    ax.set_axisbelow(True)
-    shown = [(label, p) for label, p in new if p["times"]]
-    for y, (label, p) in enumerate(shown):
-        rs = rows("muzip/" + tag + dict((l, s) for s, l in NEW)[label], ids)
-        for r, t in zip(rs, p["times"]):
-            ax.scatter(t, y + (zlib.crc32(r["id"].encode()) % 100 - 50) / 250, s=26, color=AQUA if r["score"] else MUTED, alpha=0.85,
-                       edgecolor=SURFACE, linewidth=1, zorder=3)
-        ax.plot([p["time"]] * 2, [y - 0.3, y + 0.3], color=INK, linewidth=2, zorder=4)
-        ax.annotate("median %.0f s, %.0f%% right" % (p["time"], p["right"]), (p["time"], y + 0.3), xytext=(4, 2),
-                    textcoords="offset points", color=INK, fontsize=9)
-    ax.set_yticks(range(len(shown)), [label for label, _ in shown])
-    ax.set_ylim(-0.6, len(shown) - 0.3)
-    ax.set_xlabel("Estimated seconds from asking to the answer, over SMS (one dot per question)")
-    ax.set_xlim(left=0)
-    handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=7, color=c) for c in (AQUA, MUTED)]
-    ax.legend(handles, ["right", "wrong or can't tell"], loc="upper left", bbox_to_anchor=(1.0, 1.0), frameon=False, fontsize=9, labelcolor=INK2)
-    fig.tight_layout()
-    fig.savefig(os.path.join(HERE, "times.png"), dpi=150, bbox_inches="tight", facecolor=SURFACE)
-    for label, p in new + old:
-        print("%-36s right %3.0f%%  texts %5.1f  KB %5.1f  time %s" % (label, p["right"], p["texts"], p["kb"],
-                                                                   "%.0f s" % p["time"] if p["time"] else "-"))
+    # 2. The settings: right answers and texts
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.6), facecolor=SURFACE)
+    fig.subplots_adjust(left=0.17, right=0.97, top=0.72, bottom=0.14, wspace=0.12)
+    names = list(runs)[::-1]
+    texts = {name: statistics.median(r["texts"] for r in runs[name][0]) for name in names}
+    for ax, (vals, fmt, label, lim) in zip(axes, [(right, "%.0f%%", "Answered right", 100),
+                                                    (texts, "%.0f", "Text messages per question (median)", 200)]):
+        style(ax, grid="x")
+        ax.barh(range(len(names)), [vals[k] for k in names], color=[runs[k][1] for k in names], height=0.56)
+        for i, k in enumerate(names):
+            ax.text(vals[k] + lim * 0.015, i, fmt % vals[k], va="center", color=INK, fontsize=11)
+        ax.set_xlim(0, lim * 1.12)
+        if fmt.endswith("%%"):
+            ax.set_xticks([0, 25, 50, 75, 100], ["0%", "25%", "50%", "75%", "100%"])
+        ax.set_title(label, loc="left", color=INK, fontsize=11.5, pad=8)
+    axes[1].set_yticks([])
+    axes[0].set_yticks(range(len(names)), names, color=INK, fontsize=11)
+    titled(fig, "Sending sharper close-ups gets more right, but costs more texts",
+           "; ".join("%s: %s" % (k, EXPLAIN[k]) for k in runs) + ".\n"
+           "A text message is one SMS of up to 160 characters, which is what a phone plan or Twilio counts.")
+    save(fig, "2_settings.png")
+
+    # 3. Where the time goes (per question, averaged), from the SMS timings measured in run.py
+    parts = [("Your phone sending its texts", lambda r: r["messages"] * run.PER_TEXT + r["rounds"] * run.UP_FIRST, "#9ec5f4"),
+             ("Muse looking and deciding", lambda r: r["rounds"] * run.SERVER, "#5598e7"),
+             ("Muse's replies arriving", lambda r: (r["rounds"] - 1) * max(run.DOWN, run.PAUSE) + run.DOWN, "#2a78d6"),
+             ("Re-sending lost texts (rough: 1 lost of 34 so far)", lambda r: r["messages"] * run.LOSS * run.LOST, "#184f95")]
+    fig, ax = plt.subplots(figsize=(10, 4.2), facecolor=SURFACE)
+    fig.subplots_adjust(left=0.17, right=0.97, top=0.62, bottom=0.17)
+    style(ax, grid="x")
+    for i, k in enumerate(names):
+        left = 0
+        for label, f, colour in parts:
+            v = statistics.mean(f(r) for r in runs[k][0])
+            ax.barh(i, v, left=left, color=colour, height=0.56, edgecolor=SURFACE, linewidth=2, label=label if i == 0 else None)
+            left += v
+        ax.text(left + 2, i, "%.1f min" % (left / 60), va="center", color=INK, fontsize=11)
+    ax.set_yticks(range(len(names)), names, color=INK, fontsize=11)
+    ax.set_xlim(0, 200)
+    ax.set_xlabel("Seconds from asking to the answer, over SMS (average question, estimated)", color=INK2)
+    ax.legend(loc="lower left", bbox_to_anchor=(-0.17, 1.03), ncol=4, frameon=False, fontsize=9.5, labelcolor=INK2,
+              handlelength=1.2, columnspacing=1.4)
+    titled(fig, "An answer takes about 2-3 minutes over SMS",
+           "Each back-and-forth costs ~10 s of network and Muse time, and each text ~1 s to send. Timings measured on real texts\n"
+           "through Twilio, applied to every question's count of texts and back-and-forths. Fewer texts means a faster answer.")
+    save(fig, "3_time.png")
+
+    # 4. Why: right when a close-up shows the thing clearly
+    items = {it["id"]: it for it in run.load("vstar")}
+    seen = [(run.seen(items[r["id"]], r), r["score"]) for r in runs["Standard"][0]]
+    hit = [s for ok, s in seen if ok]
+    miss = [s for ok, s in seen if not ok]
+    fig, ax = plt.subplots(figsize=(10, 3.9), facecolor=SURFACE)
+    fig.subplots_adjust(left=0.3, right=0.95, top=0.66, bottom=0.12)
+    style(ax, grid="x")
+    labels = ["A close-up showed it clearly\n(%d of %d questions)" % (len(hit), n), "No close-up showed it clearly\n(%d of %d)" % (len(miss), n)]
+    vals = [100 * sum(hit) / max(1, len(hit)), 100 * sum(miss) / max(1, len(miss))]
+    ax.barh([1, 0], vals, color=[BLUE, MUTED], height=0.56)
+    for y, v in zip([1, 0], vals):
+        ax.text(v + 1.5, y, "%.0f%% right" % v, va="center", color=INK, fontsize=11)
+    ax.set_yticks([1, 0], labels, color=INK, fontsize=10.5)
+    ax.set_xlim(0, 112)
+    ax.set_xticks([0, 25, 50, 75, 100], ["0%", "25%", "50%", "75%", "100%"])
+    titled(fig, "When MuZip finds the thing, it is almost always right",
+           "Standard setting. \"Clearly\" means the thing asked about was at least 16 pixels across in some close-up. Misses are\n"
+           "searches that never found it, which is why bigger close-ups help.")
+    save(fig, "4_why.png")
+
+    # 5. What one right answer costs: texts and minutes per right answer, over cell SMS and over satellite
+    from evac import codes
+    sms_of = {}
+
+    def photo_counts(r):  # a whole photo sent as text codes: SMS parts, texts (3 parts each), one round
+        b = r.get("bytes", 0)
+        if b not in sms_of:
+            msg = codes.text(codes.parts("P", b"\0" * max(1, b), "ab"))
+            sms_of[b] = (codes.sms_parts(msg), run.texts_of(msg))
+        return {"texts": sms_of[b][0], "messages": sms_of[b][1], "rounds": 1, "score": r["score"]}
+
+    def satellite(r):  # each SMS part its own satellite message, ~30 s; each round adds Muse and a reply down
+        return r["texts"] * SAT_PER_PART + r["rounds"] * (run.SERVER + SAT_PER_PART)
+
+    rows5 = [("MuZip, " + k.lower(), runs[k][1], runs[k][0]) for k in runs]
+    rows5 += [("Photo as WebP, %d KB" % (b // 1000), ORANGE, [photo_counts(r) for r in rs]) for b, rs in webp]
+    rows5.append(("Full photo, %.0f KB" % full_kb, MUTED, [photo_counts(r) for r in full]))
+    # Right answers beyond guessing: these are multiple choice, and a guess is right 1 time in 2 or 4 (39% of these 40),
+    # so dividing by plain right answers made a 4 KB photo (25% right, worse than guessing) look cheapest.
+    items = {it["id"]: it for it in run.load("vstar")}
+    chance = sum(1 / len(items[i[:-5]]["options"]) for i in ids)
+    cost = []
+    for label, colour, rs in rows5:
+        ok = sum(r["score"] for r in rs) - chance
+        if ok < 1:
+            cost.append((label, colour, None, None, None, 100 * sum(r["score"] for r in rs) / len(rs)))
+            continue
+        cost.append((label, colour, sum(r["texts"] for r in rs) / ok, sum(run.answer_time(r) for r in rs) / ok / 60,
+                     sum(satellite(r) for r in rs) / ok / 3600, 100 * sum(r["score"] for r in rs) / len(rs)))
+    cost.sort(key=lambda c: -(c[2] if c[2] is not None else -1))
+    fig, axes = plt.subplots(1, 3, figsize=(12, 6), facecolor=SURFACE, sharey=True)
+    fig.subplots_adjust(left=0.2, right=0.97, top=0.77, bottom=0.1, wspace=0.18)
+    panels = [(2, "Texts per useful answer", "%.0f"), (3, "Minutes per useful answer,\ncell SMS (from measured timings)", "%.0f min"),
+              (4, "Hours per useful answer,\nsatellite (~30 s a text, best case)", "%.1f h")]
+    full_row = next(i for i, c in enumerate(cost) if c[0].startswith("Full photo"))
+    for ax, (col, title, fmt) in zip(axes, panels):
+        style(ax, grid="x")
+        cap = 1.25 * max(c[col] for c in cost if c[col] is not None and not c[0].startswith("Full photo"))
+        for i, c in enumerate(cost):
+            v = c[col]
+            if v is None:
+                ax.text(cap * 0.02, i, "no better than guessing", va="center", color=MUTED, fontsize=9.5, style="italic")
+                continue
+            ax.barh(i, min(v, cap), color=c[1], height=0.6)
+            off = v > cap
+            ax.text(min(v, cap) + cap * 0.02 if not off else cap * 0.98, i, ("%s >" if off else "%s") % ((fmt % v).replace(",", "")),
+                    va="center", ha="right" if off else "left", color=SURFACE if off else INK, fontsize=9.5, weight="bold" if off else None)
+        ax.set_xlim(0, cap * 1.18)
+        ax.set_title(title, loc="left", color=INK, fontsize=11, pad=8)
+    axes[0].set_yticks(range(len(cost)), ["%s  (%.0f%% right)" % (c[0], c[5]) for c in cost], color=INK, fontsize=10)
+    titled(fig, "Per useful answer, MuZip needs the fewest texts and the least time",
+           "A useful answer is a right answer beyond what guessing gets (these are multiple choice: guessing gets %.0f%%). Total texts or\n"
+           "time over all %d questions, divided by the useful answers. Photos are counted as sent as MuZip's text codes. Shorter is better." % (100 * chance / n, n))
+    save(fig, "5_cost_per_right_answer.png")
+    for c in cost:
+        print("%-28s right %3.0f%%  per right beyond guessing: texts %s  cell min %s  satellite h %s" % (
+            c[0], c[5], *("-" if v is None else "%.1f" % v for v in c[2:5])))
+    for k in runs:
+        print("%-15s right %3.0f%%  texts %4.0f" % (k, right[k], texts[k]))
 
 
 if __name__ == "__main__":
