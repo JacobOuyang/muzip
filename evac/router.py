@@ -53,9 +53,10 @@ def handle(message, you=None, image=None, who=None):
     if pic and not llm.available():
         return dict(_quick("I can't look at photos right now (no model key)."), log=log)
     if pic:  # a question about a photo the phone keeps: look closer as needed
-        asked = codes.plain(message)
+        chosen, rest = codes.options(message)  # the phone's toggles: adaptive detail, colour
+        asked = codes.plain(rest)
         inq, text = closer.start(who, Image.open(io.BytesIO(pic["data"])), pic["id"], "" if SHOW.match(asked) else asked,  # "": a share
-                                 texts=codes.sms_parts(message))
+                                 texts=codes.sms_parts(message), options=chosen)
         return dict(_quick(text), inquiry=inq, log=log + ["question %s about photo %s" % (inq, pic["id"])], seconds=round(time.time() - t, 1))
     if found["missing"]:
         return dict(_quick("Some parts of that photo didn't arrive (%s); send RESEND and the picture's id." % found["missing"]), log=log)

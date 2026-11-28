@@ -46,7 +46,7 @@ class Loop(unittest.TestCase):
             return replies.pop(0)
         llm.chat_json = chat_json
 
-    def run_phone(self, question="Is this a black widow?"):
+    def run_phone(self, question="Is this a black widow?", options=""):
         texts = []
 
         def send(who, text):
@@ -55,7 +55,7 @@ class Loop(unittest.TestCase):
             phone.got(out["text"])
             return out
         phone = Phone("+15550140", send, delay=0)
-        phone.text(question + "\n" + codes.text(phone.picture(spider())))
+        phone.text(question + "\n" + (options + "\n" if options else "") + codes.text(phone.picture(spider())))
         return texts
 
     def test_asks_for_colour_then_answers(self):
@@ -137,6 +137,19 @@ class Loop(unittest.TestCase):
         self.assertEqual((tight.group(3) or "").split(), ["C"])
         first = closer.got(store.find("inquiry")[0])[0]
         self.assertEqual(max(store.image(first["zoom"]).size), codes.HIGH)
+
+    def test_the_phone_chooses_adaptive_detail_and_grey_per_question(self):
+        self.assertEqual(codes.options("Is it ripe?\nOPTIONS adaptive grey\n#P..."),
+                         ({"detail": "adaptive", "colour": False}, "Is it ripe?\n\n#P..."))
+        self.assertEqual(codes.options("Options for lunch?")[0], {})  # a question, not the line
+        self.script({"answer": "", "sure": "no", "need": [{"box": [0.0, 0.0, 0.5, 0.4], "colour": True, "look_at": "the left half"},
+                                                          {"box": [0.6, 0.6, 0.8, 0.8], "colour": True, "look_at": "the corner"}]},
+                    {"answer": "Yes.", "sure": "yes", "need": None})
+        texts = self.run_phone(options="OPTIONS adaptive grey")
+        wide, tight = codes.zooms(texts[0])
+        self.assertEqual((wide.group(3) or "").split(), ["H"])   # adaptive: the big area at high detail
+        self.assertEqual((tight.group(3) or "").split(), [])     # grey: no colour, though Muse asked
+        self.assertEqual(store.find("inquiry")[0]["meta"]["options"], {"detail": "adaptive", "colour": False})
 
     def test_a_search_view_is_smaller_than_high_detail(self):
         real = os.path.join(os.path.dirname(__file__), "..", "sim", "samples", "real")

@@ -36,10 +36,25 @@ answer is a few pixels, or it's a colour. So the server doesn't guess: it asks t
   blurred into an 8), about 3–4× the texts. On the medicine cabinet one high-detail close-up of the shelves now reads
   every label.
 - **Wide boxes, by setting.** A box wider or taller than a quarter of the photo (`closer.WIDE`) is a search, and
-  `closer.WIDE_AS` can send it sharper. The charts call the settings **fixed detail** (the default: as asked),
-  **adaptive detail** (`"high"`: big-area close-ups at high detail, 256 px), which took 40 V\* questions from 55% to 68%
-  right for about 75% more texts and ~30 s more over SMS, and **adaptive detail, grey** (`"search"`: a grey 256 px
-  view, the ZOOM's `S`), which scored 45%. The default stays fixed detail, since texts and answer time count too ([evals/bench/RESULTS.md](evals/bench/RESULTS.md)).
+  `closer.WIDE_AS` can send it sharper: **fixed detail** (the default: as asked) or **adaptive detail** (`"high"`:
+  big-area close-ups at high detail, 256 px), which took 40 V\* questions from 55% to 68% right for about 75% more
+  texts and ~30 s more over SMS (a grey variant, `"search"` and the ZOOM's `S`, scored 45%:
+  [evals/bench/RESULTS.md](evals/bench/RESULTS.md)).
+- **The person chooses, per question.** The apps' **Adaptive detail** and **Colour** toggles go with the question on a
+  line of their own, `OPTIONS adaptive grey` (`codes.options`; only the words that differ from the defaults). The loop
+  keeps them in the inquiry (`meta.options`): adaptive detail sends big areas at high detail, and colour off makes every
+  close-up grey and tells Muse so. With the toggles at their defaults the line is left out and nothing changes. From
+  the simulator with both on (`muzip-cli ask … --adaptive --grey`):
+
+  ```
+  You    Two warning lights came on on my dashboard. Which ones are they?  [sketch 650 B, 7 texts]
+  Muse   Not sure yet: I need a closer look at instrument cluster behind steering wheel to see where the lit warning symbols are, in high detail.
+  You    1 close-up(s) 256x150 H 2576 B [26 texts]
+  Muse   Not sure yet: I need closer looks at the left warning symbol to see its shape and markings, in high detail; and the right warning symbol to see its shape and markings, in high detail.
+  You    2 close-up(s) 90x60 H 292 B, 75x60 H 252 B [6 texts]
+  Muse   The battery warning light and the check engine light are on. Stop somewhere safe soon - with those lights on you can lose power or damage the engine.
+  39 texts, 3770 bytes sent, photo 214194 bytes
+  ```
 - **No repeats.** A box that overlaps a view Muse already has (IoU ≥ 0.6) at no more detail is refused, and Muse is
   told why. On a bus timetable runs had asked eight times for the same 128 px view of the whole table, which never got
   sharper.

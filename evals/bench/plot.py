@@ -25,16 +25,14 @@ VSTAR = os.path.join(run.OUT, "vstar")
 LOOP = "5811a5907a"  # the loop the three settings were run on; --loop <hash> for another
 INK, INK2, MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#8a8984", "#e4e3df", "#fcfcfb"
 BLUE, ORANGE, AQUA, YELLOW = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
-SETTINGS = [("-woff", "Fixed detail", BLUE), ("-whigh", "Adaptive detail", AQUA), ("-wsearch", "Adaptive detail, grey", YELLOW)]
+SETTINGS = [("-woff", "Fixed detail", BLUE), ("-whigh", "Adaptive detail", AQUA)]  # (-wsearch, a grey variant: RESULTS.md)
 SAT_PER_PART = 30.0  # seconds a satellite text takes at best (Apple: ~30 s with a clear view of the sky)
 # What the three settings are, for readers (closer.WIDE_AS). A close-up of a big area (wider or taller than a quarter of
 # the photo) is Muse searching for something; the settings differ only in how that close-up is sent.
-EXPLAIN = {"Fixed detail": "every close-up is 128 pixels across, unless Muse asks for more detail itself (what ships)",
+EXPLAIN = {"Fixed detail": "every close-up is 128 pixels across, unless Muse asks for more detail itself (the default)",
            "Adaptive detail": "when Muse asks to look over a big area (over a quarter of the photo), that close-up is sent\n"
-                             "        256 pixels across instead of 128, so small things in it show twice as big",
-           "Adaptive detail, grey": "the same 256 pixels for a big area, but in grey and at lower quality, to save texts"}
-FOOT = ("Fixed detail: every close-up 128 pixels across.  Adaptive detail: close-ups of big areas sent 256 pixels across.  "
-        "Adaptive detail, grey: the same, in grey.")
+                             "        256 pixels across instead of 128, so small things in it show twice as big"}
+FOOT = "Fixed detail: every close-up 128 pixels across.  Adaptive detail: close-ups of big areas sent 256 pixels across."
 
 
 def footnote(fig):
@@ -130,7 +128,7 @@ def main():
     axes[1].set_yticks([])
     axes[0].set_yticks(range(len(names)), names, color=INK, fontsize=11)
     titled(fig, "Sending sharper close-ups gets more right, but costs more texts",
-           "MuZip first sends a tiny sketch; the AI then asks for close-ups, often of a big area while it searches. Three ways to send those:\n"
+           "MuZip first sends a tiny sketch; the AI then asks for close-ups, often of a big area while it searches. Two ways to send those:\n"
            + "\n".join("  %s: %s" % (k, EXPLAIN[k]) for k in runs) + "\n"
            "A text message is one SMS of up to 160 characters, which is what a phone plan or Twilio counts.")
     save(fig, "2_settings.png")

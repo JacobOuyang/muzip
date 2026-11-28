@@ -121,6 +121,28 @@ def resend(message):
     return [parts[k - 1] for k in want if 1 <= k <= len(parts)]
 
 
+# A phone's choices for one question, on a line of their own: "OPTIONS adaptive grey" (adaptive detail: close-ups of
+# big areas sent at HIGH px; grey: no colour close-ups, to save texts). Leaving the line out means the defaults.
+OPTIONS = re.compile(r"^[ \t]*OPTIONS((?:[ \t]+(?i:adaptive|fixed|grey|gray|colour|color|nocolour|nocolor))+)[ \t]*$", re.M)
+
+
+def options(message):
+    """The OPTIONS line's choices -> {"detail": "adaptive"|"fixed", "colour": bool} (only those given), and the message
+    without the line."""
+    out = {}
+    for m in OPTIONS.finditer(message or ""):
+        words = m.group(1).lower().split()
+        if "adaptive" in words:
+            out["detail"] = "adaptive"
+        if "fixed" in words:
+            out["detail"] = "fixed"
+        if "grey" in words or "gray" in words or "nocolour" in words or "nocolor" in words:
+            out["colour"] = False
+        if "colour" in words or "color" in words:
+            out["colour"] = True
+    return out, OPTIONS.sub("", message or "")
+
+
 def plain(message):
     """The message's text outside its codes, whitespace collapsed (what a signature covers)."""
     return " ".join(CODE.sub(" ", message or "").split())

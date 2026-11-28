@@ -31,11 +31,17 @@ public final class Inquiry: Identifiable {
     public private(set) var textsSent = 0
     public private(set) var bytesSent = 0
     public let sketch: Data
+    /// The person's choices for this question, sent on an OPTIONS line: adaptive detail (close-ups of big areas at
+    /// 256 px: more right, more texts) and colour (off: every close-up grey, fewer texts).
+    public let adaptive: Bool
+    public let colour: Bool
     private var sent: [String: [String]] = [:]   // code id -> its parts, for RESEND
 
-    public init(photo: Photo, question: String) {
+    public init(photo: Photo, question: String, adaptive: Bool = false, colour: Bool = true) {
         self.photo = photo
         self.question = question
+        self.adaptive = adaptive
+        self.colour = colour
         let a = Array("abcdefghjkmnpqrstuvwxyz"), b = Array("23456789abcdefghjkmnpqrstuvwxyz")
         pic = String([a.randomElement()!, b.randomElement()!])
         sketch = photo.sketch()
@@ -45,7 +51,8 @@ public final class Inquiry: Identifiable {
     public func start() -> String {
         let parts = Codes.parts(kind: "P", data: sketch, id: pic)
         sent[pic] = parts
-        let message = question + "\n" + parts.joined(separator: "\n")
+        let chosen = (adaptive ? ["adaptive"] : []) + (colour ? [] : ["grey"])
+        let message = question + "\n" + (chosen.isEmpty ? "" : "OPTIONS " + chosen.joined(separator: " ") + "\n") + parts.joined(separator: "\n")
         let texts = Codes.smsParts(message)
         textsSent += texts; bytesSent += sketch.count
         events.append(.asked(question: question, texts: texts, bytes: sketch.count))

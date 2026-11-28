@@ -4,11 +4,12 @@ import MuZipCore
 // For checking MuZipCore against the Python phone (tests/test_swift_core.py):
 //   muzip-cli sketch <photo> <pic id>                    -> the sketch's code parts, one per line
 //   muzip-cli zoom <photo> <pic id> "<ZOOM line>"        -> the Z message, then "box x y w h" (sketch px)
-//   muzip-cli ask <photo> "<question>" [server]           -> the whole loop against sim/server.py (Simulated), printed
+//   muzip-cli ask <photo> "<question>" [server] [--adaptive] [--grey]  -> the whole loop against sim/server.py (Simulated)
 let args = CommandLine.arguments
 if args.count >= 4, args[1] == "ask", let photo = Photo(url: URL(fileURLWithPath: args[2])) {
-    let server = URL(string: args.count > 4 ? args[4] : "http://127.0.0.1:8765")!.appendingPathComponent("api/phone/ask")
-    let q = Inquiry(photo: photo, question: args[3])
+    let rest = args.dropFirst(4).filter { !$0.hasPrefix("--") }
+    let server = URL(string: rest.first ?? "http://127.0.0.1:8765")!.appendingPathComponent("api/phone/ask")
+    let q = Inquiry(photo: photo, question: args[3], adaptive: args.contains("--adaptive"), colour: !args.contains("--grey"))
     var message: String? = q.start()
     var shown = 0
     func show() {
