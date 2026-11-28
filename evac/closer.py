@@ -142,7 +142,9 @@ def _decide(inq):
               "%d in colour, 3 to 4 times that in high detail; %d texts left in all)." % (used, left, "" if left == 1 else "s", look, 3 * look, BUDGET - used) if left > 0 else
               "You can't ask for more: answer now with what you have, and say how sure you are.")
     content = [{"type": "text", "text": ASK.format(views=" ".join(v[0] for v in views), question=rec["meta"]["question"], budget=budget,
-                                                   side=smsimage.SIDE, high=codes.HIGH, wide=WIDE_NOTE.get(WIDE_AS, "").replace("{high}", str(codes.HIGH)))}]
+                                                   side=smsimage.SIDE, high=codes.HIGH, wide=WIDE_NOTE.get(wide_as(rec), "").replace("{high}", str(codes.HIGH))
+                                                   + ("" if colour_ok(rec) else " Their phone sends every closer look in grey (they turned colour off to save "
+                                                      "texts): don't ask for colour; answer a colour question from shades only if you can be sure."))}]
     content += [llm.image_part(png) for _, png in views]
     for attempt in range(3):
         try:
@@ -182,15 +184,18 @@ def _decide(inq):
     if rec["meta"].get("share"):  # the group sees this close-up: in colour and sharp, so people can tell what is theirs
         for need in needs:
             need.update(colour=True, high=True)
+    wide = wide_as(rec)
     for need in needs:
         _snap(rec, need)
         l, t, r, b = need["box"]
-        if WIDE_AS and not need["high"] and max(r - l, b - t) > WIDE and not rec["meta"].get("share"):
+        if wide and not need["high"] and max(r - l, b - t) > WIDE and not rec["meta"].get("share"):
             # detail on a sliding scale: a wide box is a search, sent sharper; a tight box stays cheap
-            if WIDE_AS == "high":
+            if wide == "high":
                 need.update(high=True, wide=True)
             else:  # find it in grey, then a tight close-up of what was found shows its colour (28 texts became ~16)
                 need.update(search=True, colour=False, wide=True)
+        if not colour_ok(rec):  # the phone turned colour off: every close-up grey, a share's too
+            need["colour"] = False
     if not needs and not d.get("answer"):
         d["answer"] = "I can't tell from what I can see."
         d["sure"] = "no"
@@ -331,10 +336,11 @@ def _reply(inq, d):
     return d["answer"].rstrip() + sure + ("\n" + d["safety"] if d["safety"] else "")
 
 
-def start(who, picture, pic_id, question, texts=0):
+def start(who, picture, pic_id, question, texts=0, options=None):
     """A question with a photo from a phone (`picture`: the PIL image as received, `pic_id`: the phone's id for it,
     `texts`: what the message cost). -> (inquiry id, the reply to send). With no question (a photo shared with a group),
-    Muse picks the one part worth sending sharp, gets that close-up and says what it shows (SHARE)."""
+    Muse picks the one part worth sending sharp, gets that close-up and says what it shows (SHARE). `options`: the
+    phone's toggles (codes.options): {"detail": "adaptive"|"fixed", "colour": False}; left out, the defaults."""
     share = not (question or "").strip()
     # Close-ups this phone already sent of the same picture, for an earlier question (a group chat: Ben asks, then
     # Chen): Muse starts with them, free, and asks only for what is still missing (repeated() refuses the rest).
@@ -342,8 +348,19 @@ def start(who, picture, pic_id, question, texts=0):
              for v in got(r) if not v.get("known")]
     inq = store.new("inquiry", who=who, image=picture,
                     meta={"question": SHARE if share else question, "share": share, "pic": {"id": pic_id, "size": list(picture.size), "texts": texts},
-                          "views": known, "status": "open"})
+                          "views": known, "status": "open", "options": dict(options or {})})
     return inq, _reply(inq, _decide(inq))
+
+
+def wide_as(rec):
+    """What a close-up of a big area comes back as for this question: the phone's toggle, else WIDE_AS."""
+    detail = (rec["meta"].get("options") or {}).get("detail")
+    return {"adaptive": "high", "fixed": ""}.get(detail, WIDE_AS)
+
+
+def colour_ok(rec):
+    """Whether this question may get close-ups in colour (the phone can turn colour off to save texts)."""
+    return (rec["meta"].get("options") or {}).get("colour", True)
 
 
 def _outline(closeup, thing, box, size):
