@@ -52,7 +52,9 @@ detail, and sends the sketch with that part sharp, plus a sentence ("A fallen tr
 about the same photo** starts from the close-ups the phone already sent, at no cost, so in a group chat each person's
 question costs only what is new.
 
-**On a public benchmark** (V* Bench: small things in ~2,250 px photos), MuZip is right on 55% of 40 questions with
+## Results
+
+On a public benchmark (V* Bench: small things in ~2,250 px photos), MuZip is right on 55% of 40 questions with
 an average of 107 texts (11 KB) and an estimated 2.3 minutes over SMS per question; the photo sent whole is right on 98%
 at 863 KB, and the whole photo squeezed into WebP at 8-16 KB on 30-35%. **Adaptive detail** reaches 68% for about 40%
 more texts (152 on average) and 2.6 minutes
@@ -79,7 +81,11 @@ reading a label more than naming a colour). The app sends the choice with the qu
 
 ![Cost per point of accuracy above guessing: MuZip is cheapest](evals/bench/charts/5_cost_per_accuracy.png)
 
-**Conclusions.** MuZip is for when sending the photo isn't an option. Over plain SMS, or any link where every text
+The numbers behind every chart, and how answer time is estimated, are in [evals/bench/RESULTS.md](evals/bench/RESULTS.md).
+
+## Conclusions
+
+MuZip is for when sending the photo isn't an option. Over plain SMS, or any link where every text
 counts, it answers questions about small details far more often than the same photo squeezed into the same number of
 bytes, which mostly does no better than guessing. It isn't a substitute for the real photo: with a data connection,
 send the full image, which is right almost every time. When MuZip misses, it's usually because its close-ups never
