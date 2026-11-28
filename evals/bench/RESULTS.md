@@ -161,7 +161,9 @@ Averages per question, as in the charts:
 
 ![Cost per point of accuracy above guessing: MuZip is cheapest](charts/5_cost_per_accuracy.png)
 
-**Conclusions.** MuZip is for when sending the photo isn't an option. Over plain SMS, or any link where every text
+### Conclusions
+
+MuZip is for when sending the photo isn't an option. Over plain SMS, or any link where every text
 counts, it answers questions about small details far more often than the same photo squeezed into the same number of
 bytes, which mostly does no better than guessing. It isn't a substitute for the real photo: with a data connection,
 send the full image, which is right almost every time. When MuZip misses, it's usually because its close-ups never
