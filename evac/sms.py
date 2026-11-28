@@ -22,7 +22,7 @@ import requests
 from . import codes, router, store
 from .whatsapp import _env, _split
 
-WAIT = 90                # seconds after a sender's last text before asking again for missing parts
+WAIT = 30                # seconds after a sender's last text before asking again for missing parts
 STOP_LINE = "Reply STOP to opt out."
 OUTBOX = []
 _pending = {}            # who -> {"texts": [...], "timer": Timer}

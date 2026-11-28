@@ -52,6 +52,13 @@ detail, and sends the sketch with that part sharp, plus a sentence ("A fallen tr
 about the same photo** starts from the close-ups the phone already sent, at no cost, so in a group chat each person's
 question costs only what is new.
 
+**On a public benchmark** (V* Bench: small things in ~2,250 px photos), MuZip is right on 55% of 40 questions with a
+median 90 texts (8.9 KB) and an estimated ~2¼ minutes over SMS; the photo sent whole is right on 98% at 842 KB, and the
+whole photo squeezed into WebP at 8-16 KB on 30-35%. Sending wide boxes sharper reaches 68% for about 75% more
+texts ([evals/bench/RESULTS.md](evals/bench/RESULTS.md)).
+
+![Right against texts, answer time and bytes](evals/bench/tradeoff.png)
+
 ## How Meta's models are used
 
 | Model | What it does here |
@@ -191,7 +198,8 @@ the bridge instead of through WhatsApp Desktop (the replies still reach your Wha
 ### 5. MuZip, the Mac app
 
 A native app (SwiftUI, `app/MuZip`) that does the phone's side itself: drop a photo, ask, and it sends the sketch and
-every close-up Muse asks for, showing where each one came from, what Muse saw and how many texts it took. **Send by**
+every close-up Muse asks for, showing where each one came from (click a box to see what Muse saw), and how many SMS
+parts and texts it took. **Send by**
 picks the channel: **SMS** (real texts from your number through Messages, to the MuZip number) or **Simulated**
 (straight to the router on this Mac, no texts). It
 needs Xcode's command line tools (Swift 6), not Xcode itself.
@@ -200,14 +208,38 @@ needs Xcode's command line tools (Swift 6), not Xcode itself.
 app/MuZip/make_app.sh && open app/MuZip/build/MuZip.app
 ```
 
-Simulated needs only the simulator (`sim/server.py`) running. SMS needs Text Message Forwarding on your iPhone, MuZip
-allowed to control Messages (asked the first time), and the bridge and tunnel from step 3 on Twilio's number: in the
-number's settings, "A message comes in" → `PUBLIC_URL` + `/sms`, and `SMS_FROM` (the number) in `.env`. MuZip reads
-Muse's replies from the bridge's log through the simulator, not from Messages (that would need Full Disk Access).
-`open -a app/MuZip/build/MuZip.app --stdout log.txt --args --ask photo.jpg "question" --channel sms` asks at launch
-and prints every step. A US number has to be registered
-for A2P 10DLC before Twilio delivers its replies (the terms and privacy pages it needs are in `docs/terms/` and
-`docs/privacy/`).
+Simulated needs only the simulator (`sim/server.py`) running. SMS needs a MuZip number (below), Text Message
+Forwarding on your iPhone, and MuZip allowed to control Messages (asked the first time). MuZip reads Muse's replies
+from the bridge's log through the simulator, not from Messages (that would need Full Disk Access).
+`open -a "$PWD/app/MuZip/build/MuZip.app" --stdout log.txt --args --ask photo.jpg "question" --channel sms` asks at
+launch and prints every step.
+
+#### Setting up a MuZip number (Twilio SMS)
+
+A US number only delivers texts once it is registered for A2P 10DLC, which takes a few days to approve. This is the
+path that worked for a personal, invite-only number:
+
+1. **Upgrade the Twilio account** (a trial can't send to US numbers; error 30034) and **buy a local number** with SMS:
+   Console → **Phone Numbers → Buy a number**.
+2. **Register a Sole Proprietor brand and campaign:** Console → **Messaging → Regulatory compliance → Onboarding**
+   ([Twilio's guide](https://www.twilio.com/docs/messaging/compliance/a2p-10dlc)). The campaign asks for a description,
+   sample messages, how people opt in, and the opt-in, opt-out and help replies. MuZip only answers people who text it
+   first, so "the number never texts first" is the honest answer; MuZip's replies start "MuZip: " and the first reply to
+   a question ends "Reply STOP to opt out." Terms and privacy pages are required: `docs/terms/` and `docs/privacy/`
+   (served by GitHub Pages) are the ones MuZip registered with; change the name and email to yours.
+3. **Add the number to the campaign's Messaging Service** once it is approved (Messaging → Services → the service →
+   Sender Pool). Twilio answers STOP, HELP and START itself; its Opt-Out Management page can use your registered
+   wording instead.
+4. **Add it to `.env`** with the account's keys (step 3 above): `SMS_FROM=+1...` (`SMS_FROM` stays out of git; the
+   apps read it through the simulator's `/api/phone/config`).
+5. **Point the number at the bridge:** the number's **Messaging configuration → A message comes in** →
+   `PUBLIC_URL` + `/sms`, method POST. The tunnel from step 3 serves both `/whatsapp` and `/sms`; **every time
+   `cloudflared` restarts** its address changes, so update `PUBLIC_URL`, restart the bridge and update this URL.
+6. **Test it:** text the number a plain question from your phone ("What's the capital of France?"); the answer should
+   come back in a few seconds. Then ask with a photo from the Mac app.
+
+Costs: each SMS part (153 characters) is billed, both ways. A question with a photo takes about 40-160 parts
+(`evals/bench/RESULTS.md`), and an A2P campaign has a small monthly fee.
 
 ### 6. MuZip on iPhone
 

@@ -66,6 +66,7 @@ def _request(img, prompt):
     r = requests.post(llm.BASE_URL.rstrip("/") + "/responses", timeout=120, data=json.dumps(body),
                       headers={"Authorization": "Bearer " + llm._key(), "Content-Type": "application/json"})
     r.raise_for_status()
+    llm.USAGE["sam"] = llm.USAGE.get("sam", 0) + 1  # calls not served from the cache (what an eval costs)
     text = "".join(part.get("text", "") for item in r.json().get("output", []) for part in item.get("content", []))
     os.makedirs(CACHE_DIR, exist_ok=True)
     with open(cache, "w") as f:

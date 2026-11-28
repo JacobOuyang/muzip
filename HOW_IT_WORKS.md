@@ -35,6 +35,10 @@ answer is a few pixels, or it's a colour. So the server doesn't guess: it asks t
   timetable, a shelf of labels) Muse asks for high detail: 256 px, grey at WebP quality 20 instead of 5 (at 5 a 6
   blurred into an 8), about 3–4× the texts. On the medicine cabinet one high-detail close-up of the shelves now reads
   every label.
+- **Wide boxes, by setting.** A box wider or taller than a quarter of the photo (`closer.WIDE`) is a search, and
+  `closer.WIDE_AS` can send it sharper: `"high"` (high detail) took 40 V\* questions from 55% to 68% right for about
+  75% more texts and ~30 s more over SMS; `"search"` (a grey 256 px view, the ZOOM's `S`) scored 45%. The default
+  sends boxes as asked, since texts and answer time count too ([evals/bench/RESULTS.md](evals/bench/RESULTS.md)).
 - **No repeats.** A box that overlaps a view Muse already has (IoU ≥ 0.6) at no more detail is refused, and Muse is
   told why. On a bus timetable runs had asked eight times for the same 128 px view of the whole table, which never got
   sharper.
@@ -157,9 +161,10 @@ missing part is named, and `RESEND <id> <part>` gets just that part again (the s
 
 - **`P`, the sketch:** a 128 px greyscale WebP at quality 5, contrast-stretched (`evac/smsimage.py`). A photo takes
   700 B–1.4 KB, 8–15 texts. The phone picks a two-character id for it.
-- **`ZOOM <id> x y w h [C] [H]`, Muse's request:** a box in the sketch's pixels, whichever view Muse drew it on (even
-  the deepest useful zoom is several of those pixels wide, so the format didn't need to change); `C` for colour (WebP
-  quality 30), `H` for high detail (256 px).
+- **`ZOOM <id> x y w h [C] [H] [S]`, Muse's request:** a box in the sketch's pixels, whichever view Muse drew it on
+  (even the deepest useful zoom is several of those pixels wide, so the format didn't need to change); `C` for colour
+  (WebP quality 30), `H` for high detail (256 px, grey at quality 20, to read small text), `S` for a search view (256
+  px at the normal quality 5: about 60% of `H`'s bytes, to spot something small in a wide box).
 - **`Z`, a close-up:** the parent's id, the box it covers in the parent's pixels (4 × uint16 in 1/64 px), then the WebP.
   `codes.answer_zoom` is what every phone runs: crop the original around the box with a little margin, square, never
   smaller than the size it is sent at, and encode it.
@@ -309,7 +314,7 @@ To set it up (Twilio, the bridge, a tunnel, MuZip and the test phone), see [READ
 
 `evac/sms.py` takes texts to the MuZip number (Twilio posts them to `/sms` on the bridge, signed like WhatsApp's). A
 phone sends a photo's code parts in a few texts, so the bridge keeps each sender's texts until every code in them is
-complete, then gives them to the router as one message; if parts are still missing 90 s after the last text it replies
+complete, then gives them to the router as one message; if parts are still missing 30 s (`WAIT`) after the last text it replies
 `RESEND <id> <parts>` and MuZip sends them again. Replies start "MuZip: ", and the first reply to a question carries
 "Reply STOP to opt out." before its ZOOM lines, as the number's registration describes. From the offline tests
 (`tests/test_sms.py`, the router scripted):
@@ -343,13 +348,16 @@ Muse   I can't tell from what I can see. (not sure)
 40 texts, 3768 bytes sent, photo 476208 bytes
 ```
 
-The app (`MuZip`) shows the photo with every close-up boxed, the pictures Muse got, the texts sent and the
-conversation; close-ups go automatically. Its channels: SMS sends real texts through Messages by AppleScript (three
-code parts a text) and reads Muse's replies from the bridge's log through `sim/server.py` (`/api/phone/replies?pic=`:
+The app (`MuZip`) shows the photo with every close-up boxed (its number outside the box, so it covers nothing Muse
+looked at; click a box or a thumbnail to see that picture large, as Muse got it), what was sent as SMS parts (153
+characters each, what a carrier counts) and as texts (messages of a few parts each), and the conversation; close-ups go
+automatically. Its channels: SMS sends real texts through Messages by AppleScript (three code parts a text, after a
+10 s pause: the app reads Muse's reply from the bridge as soon as it is sent, and close-ups sent at once showed in
+Messages above the reply that asked for them) and reads Muse's replies from the bridge's log through `sim/server.py` (`/api/phone/replies?pic=`:
 the number that texted that photo's sketch), since reading Messages' own database needs Full Disk Access; Simulated
 posts to `/api/phone/ask`, which calls the router directly. A real run over SMS from the app (`--ask` at launch, the
 dashboard photo, the MuZip number), where one text (parts 7-9 of the first close-up) was held up and the bridge asked for
-it again after 90 s:
+it again after 90 s (the wait then; it is 30 s now):
 
 ```
 23:57:55Z asking by SMS: Two warning lights came on on my dashboard. Which ones are they, and what do they mean?

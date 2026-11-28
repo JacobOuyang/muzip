@@ -9,6 +9,8 @@ Env (read from the shell or from .env at the repo root):
 import base64
 import json
 import os
+import threading
+import time
 
 import requests
 
@@ -45,18 +47,41 @@ def available():
     return bool(_key())
 
 
+USAGE = {"calls": 0, "prompt": 0, "completion": 0}  # every chat call's tokens, added up (what an eval costs)
+_usage_lock = threading.Lock()
+
+
+def _count(usage):
+    with _usage_lock:
+        USAGE["calls"] += 1
+        USAGE["prompt"] += (usage or {}).get("prompt_tokens", 0)
+        USAGE["completion"] += (usage or {}).get("completion_tokens", 0)
+
+
+def _post(url, body, tries=4):
+    """POST with a few retries on rate limits, server errors and timeouts: evals run dozens of questions at once, and
+    a failed call silently became "I can't tell" (the loop's eval scored 0/36 at 36 at once)."""
+    for i in range(tries):
+        try:
+            r = requests.post(url, headers={"Authorization": "Bearer " + _key()}, json=body, timeout=120)
+            if r.status_code != 429 and r.status_code < 500 or i == tries - 1:
+                r.raise_for_status()
+                return r
+            wait = float(r.headers.get("retry-after") or 2 ** i * 2)
+        except (requests.ConnectionError, requests.Timeout):
+            if i == tries - 1:
+                raise
+            wait = 2 ** i * 2
+        time.sleep(min(wait, 30))
+
+
 def chat(messages, json_mode=False, max_tokens=DEFAULT_MAX_TOKENS, model=None):
     body = {"model": model or MODEL, "messages": messages, "max_completion_tokens": max_tokens,
             "temperature": 0, "reasoning_effort": REASONING_EFFORT}
     if json_mode:
         body["response_format"] = {"type": "json_object"}
-    r = requests.post(
-        BASE_URL.rstrip("/") + "/chat/completions",
-        headers={"Authorization": "Bearer " + _key()},
-        json=body,
-        timeout=120,
-    )
-    r.raise_for_status()
+    r = _post(BASE_URL.rstrip("/") + "/chat/completions", body)
+    _count(r.json().get("usage"))
     choice = r.json()["choices"][0]
     content = choice["message"].get("content")
     if isinstance(content, list):  # some replies come as content parts

@@ -22,6 +22,14 @@ final class AppModel: ObservableObject {
     private var channelKey = ""
     private var polling: Task<Void, Never>?
     private var channelOf: [Inquiry.ID: ChannelKind] = [:]
+    private var textsOf: [Inquiry.ID: Int] = [:]
+    /// Seconds to wait before answering Muse by SMS: the app reads Muse's reply from the bridge as soon as it is sent,
+    /// before the text reaches your iPhone (3-4 s later, through Twilio), and close-ups sent at once showed in Messages
+    /// above the request for them. Each second here is a second more per round before the answer.
+    static let smsPause: UInt64 = 5
+
+    /// Messages sent for `q` (each a few code parts); `q.textsSent` counts the SMS parts, which is what the carrier counts.
+    func texts(_ q: Inquiry) -> Int { textsOf[q.id] ?? 0 }
 
     var current: Inquiry? { inquiries.first { $0.id == selected } }
     func channelUsed(_ q: Inquiry) -> ChannelKind { channelOf[q.id] ?? channelKind }
@@ -63,7 +71,7 @@ final class AppModel: ObservableObject {
         let c = makeChannel()
         (c as? SMSChannel)?.pic = q.pic
         let message = q.start()
-        send(message, for: q, on: c, what: "Sending the sketch")
+        send(message, for: q, on: c, what: "Sending the sketch", pause: 0)
         startPolling()
     }
 
@@ -89,24 +97,28 @@ final class AppModel: ObservableObject {
     private func report(_ q: Inquiry) {
         for e in q.events.dropFirst(printed[q.id] ?? 0) {
             switch e {
-            case .asked(let t, let n, let b): say("sent    sketch \(b) B, \(n) texts: \(t)")
+            case .asked(let t, let n, let b): say("sent    sketch \(b) B, \(n) parts: \(t)")
             case .muse(let w): say("muse    \(w.replacingOccurrences(of: "\n", with: " "))")
-            case .closeUps(let cs, let n): say("sent    \(cs.count) close-up(s) \(cs.map { "\($0.size.0)x\($0.size.1)\($0.colour ? " C" : "")\($0.high ? " H" : "") \($0.data.count) B" }.joined(separator: ", ")), \(n) texts")
-            case .answer(let a): say("answer  \(a.replacingOccurrences(of: "\n", with: " ")) [\(q.textsSent) texts, \(q.bytesSent) B in all]")
+            case .closeUps(let cs, let n): say("sent    \(cs.count) close-up(s) \(cs.map { "\($0.size.0)x\($0.size.1)\($0.colour ? " C" : "")\($0.high ? " H" : "") \($0.data.count) B" }.joined(separator: ", ")), \(n) parts")
+            case .answer(let a): say("answer  \(a.replacingOccurrences(of: "\n", with: " ")) [\(q.textsSent) parts in \(texts(q)) texts, \(q.bytesSent) B in all]")
             case .note(let n): say("note    \(n)")
             }
         }
         printed[q.id] = q.events.count
     }
 
-    private func send(_ message: String, for q: Inquiry, on c: Channel, what: String) {
+    private func send(_ message: String, for q: Inquiry, on c: Channel, what: String, pause: UInt64) {
         report(q)
         busy = true
-        status = "\(what): \(Codes.smsParts(message)) texts by \(c.label)…"
+        let parts = Codes.smsParts(message)
+        let n = c is SMSChannel ? Codes.texts(message, partsPerText: partsPerText).count : 0
+        textsOf[q.id, default: 0] += n
+        status = c is SMSChannel ? "\(what): \(parts) parts in \(n) texts…" : "\(what): \(parts) parts, simulated…"
         error = nil
         objectWillChange.send()
         Task {
             do {
+                if pause > 0 { try await Task.sleep(nanoseconds: pause * 1_000_000_000) }
                 try await c.send(message)
                 status = "Waiting for Muse…"
             } catch {
@@ -137,10 +149,10 @@ final class AppModel: ObservableObject {
         do {
             for text in try await c.poll() {
                 if let back = q.receive(text) {
-                    send(back, for: q, on: c, what: "Sending \(q.closeUps.isEmpty ? "parts again" : "close-ups")")
+                    send(back, for: q, on: c, what: "Sending \(q.closeUps.isEmpty ? "parts again" : "close-ups")", pause: c is SMSChannel ? Self.smsPause : 0)
                 } else if q.done {
                     report(q)
-                    status = "Answered: \(q.textsSent) texts, \(q.bytesSent.formatted()) bytes sent"
+                    status = "Answered: \(q.textsSent) parts in \(texts(q)) texts, \(q.bytesSent.formatted()) bytes sent"
                     busy = false
                 }
                 objectWillChange.send()
