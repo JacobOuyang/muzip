@@ -36,9 +36,10 @@ answer is a few pixels, or it's a colour. So the server doesn't guess: it asks t
   blurred into an 8), about 3–4× the texts. On the medicine cabinet one high-detail close-up of the shelves now reads
   every label.
 - **Wide boxes, by setting.** A box wider or taller than a quarter of the photo (`closer.WIDE`) is a search, and
-  `closer.WIDE_AS` can send it sharper: `"high"` (high detail) took 40 V\* questions from 55% to 68% right for about
-  75% more texts and ~30 s more over SMS; `"search"` (a grey 256 px view, the ZOOM's `S`) scored 45%. The default
-  sends boxes as asked, since texts and answer time count too ([evals/bench/RESULTS.md](evals/bench/RESULTS.md)).
+  `closer.WIDE_AS` can send it sharper. The charts call the settings **fixed detail** (the default: as asked),
+  **adaptive detail** (`"high"`: big-area close-ups at high detail, 256 px), which took 40 V\* questions from 55% to 68%
+  right for about 75% more texts and ~30 s more over SMS, and **adaptive detail, grey** (`"search"`: a grey 256 px
+  view, the ZOOM's `S`), which scored 45%. The default stays fixed detail, since texts and answer time count too ([evals/bench/RESULTS.md](evals/bench/RESULTS.md)).
 - **No repeats.** A box that overlaps a view Muse already has (IoU ≥ 0.6) at no more detail is refused, and Muse is
   told why. On a bus timetable runs had asked eight times for the same 128 px view of the whole table, which never got
   sharper.

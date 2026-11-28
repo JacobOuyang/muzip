@@ -119,8 +119,14 @@ unchanged one (baseline 29/36), which is within noise on the same questions.
 
 ![Sending sharper close-ups gets more right, but costs more texts](charts/2_settings.png)
 
-A box wider or taller than a quarter of the photo (`closer.WIDE`) is a search. `closer.WIDE_AS` says what it comes back
-as. Each was run on the same 40 dev questions (20 of each kind):
+A box wider or taller than a quarter of the photo (`closer.WIDE`) is a search: Muse is looking over a big area for
+something still tiny in it. `closer.WIDE_AS` says what that close-up comes back as, and the charts name the three:
+- **Fixed detail** (`""`, the default): as Muse asked, 128 px across unless it asked for high detail.
+- **Adaptive detail** (`"high"`): 256 px across at high detail (in colour if Muse asked for colour), so small things show
+  twice as big.
+- **Adaptive detail, grey** (`"search"`, the ZOOM's `S`): 256 px across, grey, at the normal low quality, to save texts.
+
+Each was run on the same 40 dev questions (20 of each kind):
 
 ```bash
 .venv/bin/python evals/bench/run.py --set vstar --limit 40 --workers 8 --wide off      # also high, search
@@ -129,17 +135,17 @@ as. Each was run on the same 40 dev questions (20 of each kind):
 
 | Wide boxes come back | right | median texts | median bytes | rounds | answer time over SMS (est.) |
 | --- | --- | --- | --- | --- | --- |
-| **as asked, 128 px (the default)** | 55% | 90 | 8.9 KB | 5 | ~137 s |
-| at high detail (`H`, colour if asked) | 68% | 159 | 15.8 KB | 4 | ~169 s |
-| as grey search views (`S`: 256 px, quality 5) | 45% | 147 | 14.5 KB | 5 | ~174 s |
+| **Fixed detail:** as asked, 128 px (the default) | 55% | 90 | 8.9 KB | 5 | ~137 s |
+| Adaptive detail: high detail (`H`, colour if asked) | 68% | 159 | 15.8 KB | 4 | ~169 s |
+| Adaptive detail, grey (`S`: 256 px, quality 5) | 45% | 147 | 14.5 KB | 5 | ~174 s |
 | *(earlier sweep)* always 256 px | 70% | 166 | 16.5 KB | | |
 | *(earlier sweep)* 128 px, 16 looks | 62% | 102 | 10.1 KB | | |
 | photo sent whole | 98% | | 842 KB | 1 | |
 
-- **High detail on wide boxes is the accuracy setting:** +13 points (55% → 68%; 52% → 72% in an earlier run of it),
+- **Adaptive detail is the accuracy setting:** +13 points (55% → 68%; 52% → 72% in an earlier run of it),
   for about 75% more texts and about 30 s more per question. It is an option, not the default, since texts and time
   count.
-- **Grey search views didn't work:** 45%. They saved few texts (147 against 159): V* questions mostly ask for a
+- **Adaptive detail in grey didn't work:** 45%. They saved few texts (147 against 159): V* questions mostly ask for a
   colour, so a target found in grey had to be looked at again in colour. The idea (find in grey, then read in colour)
   costs a round, and a round costs more time than the texts it saves.
 - **Time is mostly texts:** at ~2.1 s a text (sending, plus the chance of a loss) the texts are about half of the
@@ -155,7 +161,7 @@ as. Each was run on the same 40 dev questions (20 of each kind):
 
 **Per useful answer.** Total texts (or time) over the 40 questions divided by the right answers beyond guessing
 (multiple choice: guessing gets 39% here). Dividing by plain right answers made a 4 KB photo, 25% right and worse
-than guessing, look cheapest. MuZip's sharper search needs 529 texts per useful answer and standard 658, against
+than guessing, look cheapest. MuZip's adaptive detail needs 529 texts per useful answer and fixed detail 658, against
 1,664 for the best compressed photo (64 KB). The satellite panel assumes each 153-character part takes ~30 s (Apple's
 best case for Messages via satellite) and each round ~36 s more: an estimate, not a measurement.
 

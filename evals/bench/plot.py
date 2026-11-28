@@ -25,11 +25,20 @@ VSTAR = os.path.join(run.OUT, "vstar")
 LOOP = "5811a5907a"  # the loop the three settings were run on; --loop <hash> for another
 INK, INK2, MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#8a8984", "#e4e3df", "#fcfcfb"
 BLUE, ORANGE, AQUA, YELLOW = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
-SETTINGS = [("-woff", "Standard", BLUE), ("-whigh", "Sharper search", AQUA), ("-wsearch", "Grey search", YELLOW)]
+SETTINGS = [("-woff", "Fixed detail", BLUE), ("-whigh", "Adaptive detail", AQUA), ("-wsearch", "Adaptive detail, grey", YELLOW)]
 SAT_PER_PART = 30.0  # seconds a satellite text takes at best (Apple: ~30 s with a clear view of the sky)
-EXPLAIN = {"Standard": "close-ups as Muse asks (what ships)",
-           "Sharper search": "wide close-ups sent at twice the size",
-           "Grey search": "wide close-ups bigger but in grey"}
+# What the three settings are, for readers (closer.WIDE_AS). A close-up of a big area (wider or taller than a quarter of
+# the photo) is Muse searching for something; the settings differ only in how that close-up is sent.
+EXPLAIN = {"Fixed detail": "every close-up is 128 pixels across, unless Muse asks for more detail itself (what ships)",
+           "Adaptive detail": "when Muse asks to look over a big area (over a quarter of the photo), that close-up is sent\n"
+                             "        256 pixels across instead of 128, so small things in it show twice as big",
+           "Adaptive detail, grey": "the same 256 pixels for a big area, but in grey and at lower quality, to save texts"}
+FOOT = ("Fixed detail: every close-up 128 pixels across.  Adaptive detail: close-ups of big areas sent 256 pixels across.  "
+        "Adaptive detail, grey: the same, in grey.")
+
+
+def footnote(fig):
+    fig.text(0.012, 0.015, FOOT, ha="left", va="bottom", fontsize=9, color=INK2)
 
 
 def rows(tag, ids):
@@ -88,11 +97,11 @@ def main():
     ax.scatter(xs, ys, s=60, color=ORANGE, edgecolor=SURFACE, linewidth=2, zorder=3)
     ax.annotate("The whole photo, compressed smaller (WebP)", (xs[2], ys[2]), xytext=(10, -6), textcoords="offset points",
                 color=INK, fontsize=10.5, va="top")
-    for name in ("Standard", "Sharper search"):
+    for name in ("Fixed detail", "Adaptive detail"):
         rs, _ = runs[name]
         x, y = statistics.median(r["bytes"] for r in rs) / 1000, right[name]
         ax.scatter(x, y, s=130, color=BLUE, edgecolor=SURFACE, linewidth=2.5, zorder=4)
-        ax.annotate("MuZip, %s\n%.0f%% right with %.0f KB" % (name.lower(), y, x), (x, y), xytext=(12, 4 if name == "Standard" else 8),
+        ax.annotate("MuZip, %s\n%.0f%% right with %.0f KB" % (name.lower(), y, x), (x, y), xytext=(12, 4 if name == "Fixed detail" else 8),
                     textcoords="offset points", color=INK, fontsize=10.5, va="center")
     ax.set_xlim(0, 130)
     ax.set_ylim(0, 105)
@@ -104,8 +113,8 @@ def main():
     save(fig, "1_vs_compression.png")
 
     # 2. The settings: right answers and texts
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.6), facecolor=SURFACE)
-    fig.subplots_adjust(left=0.17, right=0.97, top=0.72, bottom=0.14, wspace=0.12)
+    fig, axes = plt.subplots(1, 2, figsize=(10, 5.6), facecolor=SURFACE)
+    fig.subplots_adjust(left=0.17, right=0.97, top=0.6, bottom=0.11, wspace=0.12)
     names = list(runs)[::-1]
     texts = {name: statistics.median(r["texts"] for r in runs[name][0]) for name in names}
     for ax, (vals, fmt, label, lim) in zip(axes, [(right, "%.0f%%", "Answered right", 100),
@@ -121,7 +130,8 @@ def main():
     axes[1].set_yticks([])
     axes[0].set_yticks(range(len(names)), names, color=INK, fontsize=11)
     titled(fig, "Sending sharper close-ups gets more right, but costs more texts",
-           "; ".join("%s: %s" % (k, EXPLAIN[k]) for k in runs) + ".\n"
+           "MuZip first sends a tiny sketch; the AI then asks for close-ups, often of a big area while it searches. Three ways to send those:\n"
+           + "\n".join("  %s: %s" % (k, EXPLAIN[k]) for k in runs) + "\n"
            "A text message is one SMS of up to 160 characters, which is what a phone plan or Twilio counts.")
     save(fig, "2_settings.png")
 
@@ -131,7 +141,7 @@ def main():
              ("Muse's replies arriving", lambda r: (r["rounds"] - 1) * max(run.DOWN, run.PAUSE) + run.DOWN, "#2a78d6"),
              ("Re-sending lost texts (rough: 1 lost of 34 so far)", lambda r: r["messages"] * run.LOSS * run.LOST, "#184f95")]
     fig, ax = plt.subplots(figsize=(10, 4.2), facecolor=SURFACE)
-    fig.subplots_adjust(left=0.17, right=0.97, top=0.62, bottom=0.17)
+    fig.subplots_adjust(left=0.17, right=0.97, top=0.62, bottom=0.23)
     style(ax, grid="x")
     for i, k in enumerate(names):
         left = 0
@@ -148,11 +158,12 @@ def main():
     titled(fig, "An answer takes about 2-3 minutes over SMS",
            "Each back-and-forth costs ~10 s of network and Muse time, and each text ~1 s to send. Timings measured on real texts\n"
            "through Twilio, applied to every question's count of texts and back-and-forths. Fewer texts means a faster answer.")
+    footnote(fig)
     save(fig, "3_time.png")
 
     # 4. Why: right when a close-up shows the thing clearly
     items = {it["id"]: it for it in run.load("vstar")}
-    seen = [(run.seen(items[r["id"]], r), r["score"]) for r in runs["Standard"][0]]
+    seen = [(run.seen(items[r["id"]], r), r["score"]) for r in runs["Fixed detail"][0]]
     hit = [s for ok, s in seen if ok]
     miss = [s for ok, s in seen if not ok]
     fig, ax = plt.subplots(figsize=(10, 3.9), facecolor=SURFACE)
@@ -167,7 +178,7 @@ def main():
     ax.set_xlim(0, 112)
     ax.set_xticks([0, 25, 50, 75, 100], ["0%", "25%", "50%", "75%", "100%"])
     titled(fig, "When MuZip finds the thing, it is almost always right",
-           "Standard setting. \"Clearly\" means the thing asked about was at least 16 pixels across in some close-up. Misses are\n"
+           "Fixed detail (what ships). \"Clearly\" means the thing asked about was at least 16 pixels across in some close-up. Misses are\n"
            "searches that never found it, which is why bigger close-ups help.")
     save(fig, "4_why.png")
 
@@ -202,7 +213,7 @@ def main():
                      sum(satellite(r) for r in rs) / ok / 3600, 100 * sum(r["score"] for r in rs) / len(rs)))
     cost.sort(key=lambda c: -(c[2] if c[2] is not None else -1))
     fig, axes = plt.subplots(1, 3, figsize=(12, 6), facecolor=SURFACE, sharey=True)
-    fig.subplots_adjust(left=0.2, right=0.97, top=0.77, bottom=0.1, wspace=0.18)
+    fig.subplots_adjust(left=0.235, right=0.97, top=0.77, bottom=0.12, wspace=0.18)
     panels = [(2, "Texts per useful answer", "%.0f"), (3, "Minutes per useful answer,\ncell SMS (from measured timings)", "%.0f min"),
               (4, "Hours per useful answer,\nsatellite (~30 s a text, best case)", "%.1f h")]
     full_row = next(i for i, c in enumerate(cost) if c[0].startswith("Full photo"))
@@ -224,6 +235,7 @@ def main():
     titled(fig, "Per useful answer, MuZip needs the fewest texts and the least time",
            "A useful answer is a right answer beyond what guessing gets (these are multiple choice: guessing gets %.0f%%). Total texts or\n"
            "time over all %d questions, divided by the useful answers. Photos are counted as sent as MuZip's text codes. Shorter is better." % (100 * chance / n, n))
+    footnote(fig)
     save(fig, "5_cost_per_right_answer.png")
     for c in cost:
         print("%-28s right %3.0f%%  per right beyond guessing: texts %s  cell min %s  satellite h %s" % (
