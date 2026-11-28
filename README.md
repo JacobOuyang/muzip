@@ -57,18 +57,17 @@ median 90 texts (8.9 KB) and an estimated ~2¼ minutes over SMS; the photo sent 
 whole photo squeezed into WebP at 8-16 KB on 30-35%. **Adaptive detail** reaches 68% for about 75% more texts
 ([evals/bench/RESULTS.md](evals/bench/RESULTS.md)).
 
-The charts compare three ways of sending close-ups. While Muse searches, it often asks for a close-up of a big area
+The charts compare two ways of sending close-ups. While Muse searches, it often asks for a close-up of a big area
 (more than a quarter of the photo), where the thing it's looking for is still tiny:
-- **Fixed detail** (what ships): every close-up is 128 pixels across, unless Muse asks for more detail itself.
+- **Fixed detail** (the default): every close-up is 128 pixels across, unless Muse asks for more detail itself.
   55% right, a median 90 texts.
 - **Adaptive detail:** a close-up of a big area is sent 256 pixels across instead, so small things in it show twice as
   big and are easier to find. **It scores best: 68% right**, for a median 159 texts (that close-up costs three to five
   times the texts), and per useful answer it needs the fewest texts and the least time of anything measured.
-- **Adaptive detail, grey:** a cheaper variant, the same 256 pixels but in grey at lower quality. This grey variant
-  scored worst of the three (45%): most of these questions ask about a colour, so Muse had to look again in colour.
 
-Fixed detail still ships because each question takes fewer texts and less time; adaptive detail is one setting away
-(`closer.WIDE_AS = "high"`) when being right matters more.
+Both are a toggle in the Mac and iPhone apps: **Adaptive detail** (off by default, since each question then takes
+fewer texts and less time) and **Colour** (on by default; off sends every close-up grey, for fewer texts, which suits
+reading a label more than naming a colour). The app sends the choice with the question.
 
 ![MuZip gets more right per byte than compressing the photo](evals/bench/charts/1_vs_compression.png)
 
@@ -218,7 +217,8 @@ the bridge instead of through WhatsApp Desktop (the replies still reach your Wha
 
 A native app (SwiftUI, `app/MuZip`) that does the phone's side itself: drop a photo, ask, and it sends the sketch and
 every close-up Muse asks for, showing where each one came from (click a box to see what Muse saw), and how many SMS
-parts and texts it took. **Send by**
+parts and texts it took. Two toggles under the photo choose **Adaptive detail** and **Colour** for each question.
+**Send by**
 picks the channel: **SMS** (real texts from your number through Messages, to the MuZip number) or **Simulated**
 (straight to the router on this Mac, no texts). It
 needs Xcode's command line tools (Swift 6), not Xcode itself.
@@ -263,7 +263,7 @@ Costs: each SMS part (153 characters) is billed, both ways. A question with a ph
 ### 6. MuZip on iPhone
 
 `app/MuZipPhone.swiftpm` is the iPhone app: take a photo with the camera (or pick one), ask, and it runs the same loop
-with the same Swift core as the Mac app. Open the folder in Xcode, choose your iPhone and press Run (the first time:
+with the same Swift core as the Mac app, with the same **Adaptive detail** and **Colour** toggles. Open the folder in Xcode, choose your iPhone and press Run (the first time:
 `sudo xcodebuild -license` once, your Apple ID under Xcode → Settings → Accounts, Developer Mode on the iPhone).
 
 iOS lets no app send or read texts by itself, so **SMS** goes through two Shortcuts you make once (the app's Settings

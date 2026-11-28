@@ -47,7 +47,8 @@ round trip); a decision keeps the first as `need` and all as `needs`. `_snap`: f
 40% of the close-up it is drawn on) with a named `object`, SAM 3.1 runs on that close-up and the box moves onto the
 outline nearest Muse's, plus `SNAP_MARGIN` 30% (Muse's own boxes on the lights were 25-40 photo px off). A box wider or taller than `WIDE`
 (a quarter of the photo) is a search; `WIDE_AS` "" (default: as asked), "high" (V*: 55% → 68%, ~75% more texts) or
-"search" (`S`, 45%). `evals/bench/run.py --wide` and `plot.py`; it records rounds and texts and estimates SMS answer time. Up to two notes per decision re-ask Muse: `repeated` refuses a
+"search" (`S`, 45%); per question the phone's `OPTIONS adaptive grey` line (`codes.options`, the apps' toggles) sets
+`meta.options` {detail, colour} (`wide_as(rec)`, `colour_ok(rec)`). `evals/bench/run.py --wide` and `plot.py`; it records rounds and texts and estimates SMS answer time. Up to two notes per decision re-ask Muse: `repeated` refuses a
 box overlapping a view it has (IoU ≥ `SAME` 0.6) at no more detail, and an unsure answer while looks remain is sent back
 once. Budget: `BUDGET` (160) texts from the phone or `MAX_VIEWS` (8) close-ups; out of looks with no answer, it is asked once
 to say what it sees and how sure (it may say it can't tell: forcing an answer made misreads). An empty question is a
@@ -81,7 +82,7 @@ them). Every phone answers a ZOOM with
 `L`, `S`, `A`, `K`) are older kit codes the reader still understands.
 
 **Router (`evac/router.py`).** `handle(message, you=None, image=None, who=None)`: RESEND; a `Z` code goes to
-`closer.receive` (or "doesn't answer any open question"); a `P` code with a question starts `closer.start`; anything
+`closer.receive` (or "doesn't answer any open question"); a `P` code with a question starts `closer.start` (an `OPTIONS` line becomes its `options`); anything
 else is one Muse Spark chat answer (`SYSTEM`). Returns `{"text", "sms", "log", "seconds", "inquiry"?}`.
 
 **WhatsApp (`evac/whatsapp.py`, `sim/whatsapp_server.py`).** Twilio posts each message to `POST /whatsapp` on the

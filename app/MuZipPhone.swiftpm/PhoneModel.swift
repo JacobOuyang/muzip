@@ -23,6 +23,8 @@ final class PhoneModel: ObservableObject {
     @AppStorage("macServer") var macServer = "http://your-mac.local:8765"
     @AppStorage("shortcutName") var shortcutName = "MuZip Send"
     @AppStorage("partsPerText") var partsPerText = 3
+    @AppStorage("adaptive") var adaptive = false   // adaptive detail: close-ups of big areas at 256 px (more right, more texts)
+    @AppStorage("colour") var colour = true        // off: every close-up grey (fewer texts)
 
     private var channelOf: [UUID: PhoneChannel] = [:]
     private var textsOf: [UUID: Int] = [:]
@@ -35,7 +37,7 @@ final class PhoneModel: ObservableObject {
     func channelUsed(_ q: Inquiry) -> PhoneChannel { channelOf[q.id] ?? channel }
 
     func ask(photo: Photo, question: String) {
-        let q = Inquiry(photo: photo, question: question.isEmpty ? "What is this?" : question)
+        let q = Inquiry(photo: photo, question: question.isEmpty ? "What is this?" : question, adaptive: adaptive, colour: colour)
         inquiries.insert(q, at: 0)
         channelOf[q.id] = channel
         path = [q.id]

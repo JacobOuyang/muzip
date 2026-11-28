@@ -17,6 +17,8 @@ final class AppModel: ObservableObject {
     @AppStorage("smsNumber") var smsNumber = ""   // empty: SMS_FROM from .env, through the simulator server
     @AppStorage("server") var server = "http://127.0.0.1:8765"
     @AppStorage("partsPerText") var partsPerText = 3
+    @AppStorage("adaptive") var adaptive = false   // adaptive detail: close-ups of big areas at 256 px (more right, more texts)
+    @AppStorage("colour") var colour = true        // off: every close-up grey (fewer texts)
 
     private var channel: Channel?
     private var channelKey = ""
@@ -64,7 +66,7 @@ final class AppModel: ObservableObject {
             }
             return
         }
-        let q = Inquiry(photo: photo, question: question.isEmpty ? "What is this?" : question)
+        let q = Inquiry(photo: photo, question: question.isEmpty ? "What is this?" : question, adaptive: adaptive, colour: colour)
         inquiries.insert(q, at: 0)
         selected = q.id
         channelOf[q.id] = channelKind

@@ -33,7 +33,7 @@ struct HomeView: View {
                                     Image(decorative: q.photo.image, scale: 1).resizable().scaledToFill().frame(width: 44, height: 44).clipped().cornerRadius(6)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(q.question).lineLimit(2)
-                                        Text("\(model.channelUsed(q).rawValue) · \(q.textsSent) parts\(q.done ? "" : " · asking")").font(.caption).foregroundStyle(.secondary)
+                                        Text("\(model.channelUsed(q).rawValue) · \(q.textsSent) parts\(q.adaptive ? " · adaptive" : "")\(q.colour ? "" : " · grey")\(q.done ? "" : " · asking")").font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
                             }
@@ -76,6 +76,18 @@ struct AskView: View {
             }
             TextField("Is this a black widow?", text: $question, axis: .vertical).textFieldStyle(.roundedBorder)
             Picker("Send by", selection: $model.channel) { ForEach(PhoneChannel.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+            Toggle(isOn: $model.adaptive) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Adaptive detail")
+                    Text("Sharper close-ups of big areas: more often right, more texts").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Toggle(isOn: $model.colour) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Colour")
+                    Text("Off: grey close-ups, fewer texts").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Button {
                 guard let photo else { return }
                 model.ask(photo: photo, question: question.trimmingCharacters(in: .whitespacesAndNewlines))
