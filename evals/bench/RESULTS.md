@@ -137,9 +137,9 @@ Averages per question, as in the charts:
 
 | Wide boxes come back | right | texts | bytes | rounds | answer time over SMS (est.) |
 | --- | --- | --- | --- | --- | --- |
-| **Fixed detail:** as asked, 128 px (the default) | 55% | 107 | 10.5 KB | 4.8 | ~139 s (2.3 min) |
-| Adaptive detail: high detail (`H`, colour if asked) | 68% | 152 | 15.1 KB | 3.9 | ~159 s (2.6 min) |
-| Adaptive detail, grey (`S`: 256 px, quality 5) | 45% | 132 | 13.1 KB | 4.9 | ~158 s (2.6 min) |
+| **Fixed detail:** as asked, 128 px (the default) | 55% | 107 | 10.5 KB | 4.8 | ~98 s (1.6 min) |
+| Adaptive detail: high detail (`H`, colour if asked) | 68% | 152 | 15.1 KB | 3.9 | ~101 s (1.7 min) |
+| Adaptive detail, grey (`S`: 256 px, quality 5) | 45% | 132 | 13.1 KB | 4.9 | ~108 s (1.8 min) |
 | *(earlier sweep)* always 256 px | 70% | 212 | 21.1 KB | | |
 | *(earlier sweep)* 128 px, 16 looks | 62% | 129 | 12.7 KB | | |
 | photo sent whole | 98% | | 863 KB | 1 | |
@@ -157,14 +157,14 @@ Averages per question, as in the charts:
 
 ![When MuZip finds the thing, it is almost always right](charts/4_why.png)
 
-![An answer takes about 2-3 minutes over SMS](charts/3_time.png)
+![A question takes under 2 minutes over SMS](charts/3_time.png)
 
 ![Cost per point of accuracy above guessing: MuZip is cheapest](charts/5_cost_per_accuracy.png)
 
 **Cost per accuracy point.** Cost per question / (% right − 39%), where 39% is what guessing gets on these
 multiple-choice questions; dividing by plain accuracy made a 4 KB photo, 25% right and worse than guessing, look
 cheapest. Fixed detail: 107 texts / (55 − 39) = 6.6 texts per point; adaptive detail 5.3; the best compressed photo
-(64 KB) 16.6; the full photo 149. Over cell SMS: 8.6 and 5.5 s per point against 12 s; over satellite 3.5 and 2.7 min
+(64 KB) 16.6; the full photo 149. Over cell SMS: 6.0 and 3.5 s per point against 5.8 s (fixed detail about ties the 64 KB photo there); over satellite 3.5 and 2.7 min
 against 8.3. The two MuZip settings differ by less than the noise (one more right answer moves fixed detail's by
 ~13%). The satellite panel assumes each 153-character part takes ~30 s (Apple's
 best case for Messages via satellite) and each round ~36 s more: an estimate, not a measurement.
@@ -178,11 +178,9 @@ best case for Messages via satellite) and each round ~36 s more: an estimate, no
 | Muse (+ SAM) on the bridge | 4-7 s a round (11-22 s in the first run) |
 | Twilio → phone, the reply | 3-4 s to delivered |
 | the app's pause before sending close-ups | 5 s, from when the reply leaves (was 10) |
-| lost texts | 1 of 34, recovered by RESEND (30 s wait) |
 
-A question's time ≈ rounds × (2 + 6) s + (rounds - 1) × 5 s + 3.5 s + texts × (1 + 38/34) s. The fire extinguisher
-over real SMS (3 rounds, 16 texts, nothing lost) took 60 s with the 10 s pause; the formula gives 53 s without
-losses. The rounds and texts come from each benchmark run (`rounds`, `messages`), so no SMS is sent to estimate it.
+A question's time ≈ rounds × (2 + 6) s + (rounds - 1) × 5 s + 3.5 s + texts × 1 s. Lost texts (a RESEND after 30 s) are left out: too few runs to estimate how often they happen. The fire extinguisher
+over real SMS (3 rounds, 16 texts, nothing lost) took 60 s with the 10 s pause; the formula gives 53 s. The rounds and texts come from each benchmark run (`rounds`, `messages`), so no SMS is sent to estimate it.
 
 **What a run costs.** `run.py` prints Muse's calls and tokens and SAM's calls. A question took about 5 Muse calls
 (~10k prompt + 3k completion tokens) and 5 SAM calls; 40 questions under a dollar. An image is cheap: a 128 px
@@ -216,6 +214,6 @@ send the full image, which is right almost every time. When MuZip misses, it's u
 found the thing being asked about, not because it misread something it saw, so better searching is where its accuracy
 will come from. Of its two settings, fixed detail is the sensible default when texts and waiting time matter. Adaptive
 detail gets noticeably more questions right for more texts and a slightly longer wait, so turn it on when being right
-matters more than cost. Per point of accuracy the two cost about the same. Over cell SMS a question takes a couple of
+matters more than cost. Per point of accuracy the two cost about the same. Over cell SMS a question takes under two
 minutes. Over a satellite link today's MuZip would take on the order of an hour, which is too slow for an emergency
 until it gets a leaner mode.

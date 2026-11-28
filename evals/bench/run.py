@@ -59,8 +59,8 @@ ASK_OPEN = "Reply with just the answer, in a few words."
 # Answer time over SMS, from two real runs through Twilio (evals/bench/RESULTS.md). A round: the phone's first text
 # arrives ~2 s after sending, then one ~1 s apart (three code parts each); Muse and SAM take ~6 s; the reply is
 # delivered ~3.5 s after it leaves, and the app waits 5 s (from when the reply leaves) before sending close-ups, so
-# the request shows first in Messages. A lost text (1 in 34 so far) costs the RESEND wait (30 s) and ~8 s more.
-UP_FIRST, PER_TEXT, SERVER, DOWN, PAUSE, LOSS, LOST = 2.0, 1.0, 6.0, 3.5, 5.0, 1 / 34, 38.0
+# the request shows first in Messages. Lost texts (a RESEND after 30 s) are left out: too rare to estimate yet.
+UP_FIRST, PER_TEXT, SERVER, DOWN, PAUSE = 2.0, 1.0, 6.0, 3.5, 5.0
 PARTS_PER_TEXT = 3
 
 
@@ -76,7 +76,7 @@ def answer_time(r):
     rounds, texts = r.get("rounds", 0), r.get("messages", 0)
     if not rounds:
         return None
-    return rounds * (UP_FIRST + SERVER) + (rounds - 1) * max(DOWN, PAUSE) + DOWN + texts * (PER_TEXT + LOSS * LOST)
+    return rounds * (UP_FIRST + SERVER) + (rounds - 1) * max(DOWN, PAUSE) + DOWN + texts * PER_TEXT
 
 
 SEEN = 16  # a target this many pixels long in some close-up counts as seen (V*: right 85% when seen, 27% when not)

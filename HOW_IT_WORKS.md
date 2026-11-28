@@ -414,7 +414,7 @@ are searches that didn't find it.
 compressing the photo, the wide-box settings, where the time goes over SMS, right answers when the target was seen,
 and the cost per point of accuracy above guessing: cost per question ÷ (% right − 39%, what guessing gets on these
 multiple-choice questions; dividing by plain accuracy had made a 4 KB photo, worse than guessing, look cheapest).
-MuZip took 5.3-6.6 texts and 6-9 s over SMS per point, the best compressed photo (64 KB) 16.6 texts and 12 s; over
+MuZip took 5.3-6.6 texts and 3.5-6 s over SMS per point, the best compressed photo (64 KB) 16.6 texts and 5.8 s; over
 satellite, at ~30 s a text, 3-3.5 minutes per point against 8.
 
 ## The side-by-side on the web
