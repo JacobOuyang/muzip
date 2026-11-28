@@ -136,8 +136,7 @@ def main():
     # 3. Where the time goes (per question, averaged), from the SMS timings measured in run.py
     parts = [("Your phone sending its texts", lambda r: r["messages"] * run.PER_TEXT + r["rounds"] * run.UP_FIRST, "#9ec5f4"),
              ("Muse looking and deciding", lambda r: r["rounds"] * run.SERVER, "#5598e7"),
-             ("Muse's replies arriving", lambda r: (r["rounds"] - 1) * max(run.DOWN, run.PAUSE) + run.DOWN, "#2a78d6"),
-             ("Re-sending lost texts (rough: 1 lost of 34 so far)", lambda r: r["messages"] * run.LOSS * run.LOST, "#184f95")]
+             ("Muse's replies arriving", lambda r: (r["rounds"] - 1) * max(run.DOWN, run.PAUSE) + run.DOWN, "#2a78d6")]
     fig, ax = plt.subplots(figsize=(10, 4.2), facecolor=SURFACE)
     fig.subplots_adjust(left=0.17, right=0.97, top=0.62, bottom=0.23)
     style(ax, grid="x")
@@ -149,11 +148,11 @@ def main():
             left += v
         ax.text(left + 2, i, "%.1f min" % (left / 60), va="center", color=INK, fontsize=11)
     ax.set_yticks(range(len(names)), names, color=INK, fontsize=11)
-    ax.set_xlim(0, 200)
+    ax.set_xlim(0, 125)
     ax.set_xlabel("Seconds per question, from asking to the answer over SMS (average; estimated)", color=INK2)
-    ax.legend(loc="lower left", bbox_to_anchor=(-0.17, 1.03), ncol=4, frameon=False, fontsize=9.5, labelcolor=INK2,
+    ax.legend(loc="lower left", bbox_to_anchor=(-0.17, 1.03), ncol=3, frameon=False, fontsize=9.5, labelcolor=INK2,
               handlelength=1.2, columnspacing=1.4)
-    titled(fig, "A question takes about 2-3 minutes over SMS",
+    titled(fig, "A question takes under 2 minutes over SMS",
            "Estimated: per-step times measured on 2 real questions over SMS through Twilio (each text ~1 s to send, each back-and-forth\n"
            "~10 s of network and Muse time), applied to each benchmark question's count of texts and back-and-forths.")
     footnote(fig)
